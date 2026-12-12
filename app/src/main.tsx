@@ -1,0 +1,20 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createTourController } from './controllers/tour_controller';
+import { createBrowserRng } from './diplomat/rng_out';
+import { createIndexedDbStorage } from './diplomat/storage_out';
+import { App } from './diplomat/ui_in/App';
+import './diplomat/ui_in/styles.css';
+
+const storage = createIndexedDbStorage();
+const rng = createBrowserRng();
+const controller = createTourController(storage, rng);
+
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <App controller={controller} />
+    </StrictMode>,
+  );
+}
