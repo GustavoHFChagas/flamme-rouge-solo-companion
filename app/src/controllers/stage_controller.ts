@@ -1,0 +1,199 @@
+import { raceModelToWire, raceWireToModel } from '../adapters/race_adapter';
+import type { RngPort } from '../diplomat/rng_out';
+import type { StoragePort } from '../diplomat/storage_out';
+import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
+import { moveRiderManually, resolveRaceTurn, undoLastTurn } from '../logic/movement_engine';
+import { STAGE_PRESETS } from '../logic/stage_presets';
+import { createStageRace } from '../logic/stage_setup';
+import { buildCustomStageBlueprint } from '../logic/track_compiler';
+import {
+  dealMeteoTokens,
+  resolveInitialOskWeather,
+  resolveNextOskWeather,
+} from '../logic/weather_and_stage';
+import type { PlayerCardInput, StageRaceState } from '../models/race';
+import type { GameMode, WeatherCondition } from '../models/tour';
+import type { StageBlueprint } from '../models/track';
+
+const ACTIVE_RACE_ID = 'active-stage-race';
+
+export interface StartStageParams {
+  readonly mode: GameMode;
+  readonly stageId: string;
+  readonly useMuscleBots: boolean;
+  readonly useSpecialists: boolean;
+  readonly muscleTeamCount?: 1 | 2;
+  readonly weatherOverride?: WeatherCondition;
+}
+
+export interface StartCustomStageParams {
+  readonly mode: GameMode;
+  readonly name: string;
+  readonly setupString: string;
+  readonly useMuscleBots: boolean;
+  readonly useSpecialists: boolean;
+  readonly muscleTeamCount?: 1 | 2;
+}
+
+export interface StageController {
+  getStagePresets(): readonly StageBlueprint[];
+  loadOrCreateRace(): Promise<StageRaceState>;
+  startPresetStage(params: StartStageParams): Promise<StageRaceState>;
+  startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
+  rerollWeather(race: StageRaceState): Promise<StageRaceState>;
+  runBreakaway(race: StageRaceState, playerBid: PlayerBreakawayBid | null): Promise<StageRaceState>;
+  skipBreakaway(race: StageRaceState): Promise<StageRaceState>;
+  playTurn(race: StageRaceState, playerInputs: readonly PlayerCardInput[]): Promise<StageRaceState>;
+  adjustRiderSquare(
+    race: StageRaceState,
+    riderId: string,
+    deltaSquares: number,
+  ): Promise<StageRaceState>;
+  undoTurn(race: StageRaceState): Promise<StageRaceState>;
+}
+
+export function createStageController(storage: StoragePort, rng: RngPort): StageController {
+  const persist = async (race: StageRaceState): Promise<StageRaceState> => {
+    await storage.saveRace(raceModelToWire(race));
+    return race;
+  };
+
+  const buildRaceFromBlueprint = (
+    blueprint: StageBlueprint,
+    mode: GameMode,
+    useMuscleBots: boolean,
+    useSpecialists: boolean,
+    muscleTeamCount?: 1 | 2,
+    weatherOverride?: WeatherCondition,
+  ): StageRaceState => {
+    const weather =
+      weatherOverride ?? blueprint.baseWeatherHint ?? resolveInitialOskWeather(rng.roll2d6());
+    const nextWeather = resolveNextOskWeather(weather, rng.roll2d6());
+    return createStageRace({
+      id: ACTIVE_RACE_ID,
+      blueprint,
+      mode,
+      weather,
+      nextWeather,
+      useMuscleBots,
+      useSpecialists,
+      ...(muscleTeamCount ? { muscleTeamCount } : {}),
+      nextInt: rng.nextInt,
+    });
+  };
+
+  return {
+    getStagePresets(): readonly StageBlueprint[] {
+      return STAGE_PRESETS;
+    },
+
+    async loadOrCreateRace(): Promise<StageRaceState> {
+      const raw = await storage.loadRace(ACTIVE_RACE_ID);
+      if (raw) {
+        try {
+          return raceWireToModel(raw);
+        } catch {
+          // Schema antigo ou inválido: recria estado limpo
+        }
+      }
+      const defaultStage = STAGE_PRESETS[0]!;
+      const initial = buildRaceFromBlueprint(defaultStage, 'OSK_SOLO', false, true);
+      return persist(initial);
+    },
+
+    async startPresetStage(params: StartStageParams): Promise<StageRaceState> {
+      const blueprint = STAGE_PRESETS.find((s) => s.id === params.stageId) ?? STAGE_PRESETS[0]!;
+      const race = buildRaceFromBlueprint(
+        blueprint,
+        params.mode,
+        params.useMuscleBots,
+        params.useSpecialists,
+        params.muscleTeamCount,
+        params.weatherOverride,
+      );
+      return persist(race);
+    },
+
+    async startCustomStage(params: StartCustomStageParams): Promise<StageRaceState> {
+      const blueprint = buildCustomStageBlueprint(params.name, params.setupString);
+      const race = buildRaceFromBlueprint(
+        blueprint,
+        params.mode,
+        params.useMuscleBots,
+        params.useSpecialists,
+        params.muscleTeamCount,
+      );
+      return persist(race);
+    },
+
+    async rerollWeather(race: StageRaceState): Promise<StageRaceState> {
+      const weather = resolveInitialOskWeather(rng.roll2d6());
+      const nextWeather = resolveNextOskWeather(weather, rng.roll2d6());
+      const tileWeatherTokens = dealMeteoTokens(
+        race.mode,
+        weather,
+        race.track.straightTileIndices,
+        rng.nextInt,
+      );
+      return persist({
+        ...race,
+        weather,
+        nextWeather,
+        tileWeatherTokens,
+      });
+    },
+
+    async runBreakaway(
+      race: StageRaceState,
+      playerBid: PlayerBreakawayBid | null,
+    ): Promise<StageRaceState> {
+      // Linha de Breakaway na peça #2 (5 casas após a largada)
+      const breakawaySquare = Math.min(
+        race.track.finishLineIndex - 1,
+        race.track.startLineIndex + 5,
+      );
+      const result = resolveOskBreakaway(
+        race.riders,
+        playerBid,
+        breakawaySquare,
+        2,
+        rng.nextInt,
+      );
+      return persist({
+        ...race,
+        phase: 'RACING',
+        riders: result.updatedRiders,
+        breakawaySummary: result.summary,
+      });
+    },
+
+    async skipBreakaway(race: StageRaceState): Promise<StageRaceState> {
+      return persist({
+        ...race,
+        phase: 'RACING',
+      });
+    },
+
+    async playTurn(
+      race: StageRaceState,
+      playerInputs: readonly PlayerCardInput[],
+    ): Promise<StageRaceState> {
+      const next = resolveRaceTurn(race, playerInputs, rng.nextInt);
+      return persist(next);
+    },
+
+    async adjustRiderSquare(
+      race: StageRaceState,
+      riderId: string,
+      deltaSquares: number,
+    ): Promise<StageRaceState> {
+      const next = moveRiderManually(race, riderId, deltaSquares);
+      return persist(next);
+    },
+
+    async undoTurn(race: StageRaceState): Promise<StageRaceState> {
+      const prev = undoLastTurn(race);
+      return persist(prev);
+    },
+  };
+}
