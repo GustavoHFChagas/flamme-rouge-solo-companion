@@ -10,7 +10,7 @@ export type TeamKind =
   | 'BOT_MUSCLE'
   | 'GRUPPETTO';
 
-export type RacePhase = 'SETUP' | 'BREAKAWAY' | 'RACING' | 'FINISHED';
+export type RacePhase = 'GRID_SETUP' | 'BREAKAWAY' | 'RACING' | 'SLIPSTREAM' | 'FINISHED';
 
 export interface RiderState {
   readonly id: string;
@@ -102,9 +102,11 @@ export interface StageRaceSnapshot {
   readonly turn: number;
   readonly phase: RacePhase;
   readonly riders: readonly RiderState[];
+  readonly turnStartSquares: Readonly<Record<string, number>>;
   readonly checkpointAwards: readonly CheckpointAward[];
   readonly lastBotDecisions: readonly BotDecisionRecord[];
   readonly lastTurnEvents: readonly TurnEvent[];
+  readonly lastSlipstreamEvents: readonly TurnEvent[];
 }
 
 export interface StageRaceState {
@@ -120,9 +122,12 @@ export interface StageRaceState {
   /** Mapa de tileIndex -> token Météo ativo naquele tile reto */
   readonly tileWeatherTokens: Readonly<Record<number, MeteoTokenType>>;
   readonly riders: readonly RiderState[];
+  /** Posições no início do turno atual (para detectar checkpoints após movimentação + vácuo) */
+  readonly turnStartSquares: Readonly<Record<string, number>>;
   readonly breakawaySummary: readonly BreakawayBidSummary[];
   readonly lastBotDecisions: readonly BotDecisionRecord[];
   readonly lastTurnEvents: readonly TurnEvent[];
+  readonly lastSlipstreamEvents: readonly TurnEvent[];
   readonly checkpointAwards: readonly CheckpointAward[];
   readonly history: readonly StageRaceSnapshot[];
 }

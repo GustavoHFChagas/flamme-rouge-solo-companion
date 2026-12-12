@@ -1,5 +1,10 @@
 import { Layers, Minus, Plus } from 'lucide-react';
-import { PROFILE_LABELS, SPECIALIST_LABELS } from '../../../adapters/race_adapter';
+import {
+  isLightRiderColor,
+  PROFILE_LABELS,
+  RIDER_COLOR_PRESETS,
+  SPECIALIST_LABELS,
+} from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { StageRaceState } from '../../../models/race';
 import { JerseyIcon } from './CyclingIcons';
@@ -27,6 +32,11 @@ export function BotsAndStandingsTab({
 
   const handleNudge = async (riderId: string, delta: number) => {
     const next = await controller.adjustRiderSquare(race, riderId, delta);
+    onRaceUpdated(next);
+  };
+
+  const handleColorPick = async (riderId: string, hex: string) => {
+    const next = await controller.setRiderColor(race, riderId, hex, false);
     onRaceUpdated(next);
   };
 
@@ -96,75 +106,105 @@ export function BotsAndStandingsTab({
             const racePos = r.squareIndex - race.track.startLineIndex + 1;
             const remaining = r.deck?.drawPile.length ?? 0;
             const played = r.deck?.playedCards.length ?? 0;
+            const lightText = !isLightRiderColor(r.colorHex);
 
             return (
               <div
                 key={r.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 flex flex-wrap items-center justify-between gap-2"
+                className="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 space-y-2"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-6 text-center text-xs font-mono text-zinc-500">
-                    {pos + 1}º
-                  </span>
-                  <span
-                    style={{ backgroundColor: r.colorHex }}
-                    className="rounded-md px-2 py-0.5 text-xs font-extrabold text-white shrink-0"
-                  >
-                    {r.shortCode}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-zinc-100 truncate">
-                      {r.name}
-                      {r.inBreakaway && (
-                        <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                          Fuga
-                        </span>
-                      )}
-                      {r.finished && (
-                        <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                          Meta {r.finishOrder}º (T{r.finishTurn})
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[11px] text-zinc-400">
-                      {PROFILE_LABELS[r.profile]}
-                      {r.specialist ? ` · Esp: ${SPECIALIST_LABELS[r.specialist]}` : ''}
-                      {r.isHuman
-                        ? ` · Cartas físicas · Exh: ${r.exhaustionTaken}`
-                        : r.isGruppetto
-                          ? ' · Velocidade fixa (5 plano / 3 subida / 6 descida)'
-                          : r.deck
-                            ? ` · Deck: ${remaining} rest. / ${played} jog.`
-                            : ' · Compartilha deck Peloton'}
-                    </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-6 text-center text-xs font-mono text-zinc-500">
+                      {pos + 1}º
+                    </span>
+                    <span
+                      style={{ backgroundColor: r.colorHex }}
+                      className={`rounded-md px-2 py-0.5 text-xs font-extrabold border border-zinc-500/40 shrink-0 ${
+                        lightText ? 'text-white' : 'text-zinc-950'
+                      }`}
+                    >
+                      {r.shortCode}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-zinc-100 truncate">
+                        {r.name}
+                        {r.inBreakaway && (
+                          <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                            Fuga
+                          </span>
+                        )}
+                        {r.finished && (
+                          <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            Meta {r.finishOrder}º (T{r.finishTurn})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {PROFILE_LABELS[r.profile]}
+                        {r.specialist ? ` · Esp: ${SPECIALIST_LABELS[r.specialist]}` : ''}
+                        {r.isHuman
+                          ? ` · Cartas físicas · Exh: ${r.exhaustionTaken}`
+                          : r.isGruppetto
+                            ? ' · Velocidade fixa (5 plano / 3 subida / 6 descida)'
+                            : r.deck
+                              ? ` · Deck: ${remaining} rest. / ${played} jog.`
+                              : ' · Compartilha deck Peloton'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="text-right text-[11px] font-mono text-zinc-300">
+                      <div>
+                        Casa #{racePos} (F{r.lane + 1})
+                      </div>
+                      <div className="text-zinc-500">
+                        S:{r.sprintPoints} · M:{r.komPoints} · C:{r.combativeTokens}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Recuar ${r.name}`}
+                        onClick={() => void handleNudge(r.id, -1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Avançar ${r.name}`}
+                        onClick={() => void handleNudge(r.id, 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="text-right text-[11px] font-mono text-zinc-300">
-                    <div>Casa #{racePos}</div>
-                    <div className="text-zinc-500">
-                      S:{r.sprintPoints} · M:{r.komPoints} · C:{r.combativeTokens}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Recuar ${r.name}`}
-                      onClick={() => void handleNudge(r.id, -1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Avançar ${r.name}`}
-                      onClick={() => void handleNudge(r.id, 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                {/* Paleta rápida para trocar cor da miniatura a qualquer momento */}
+                <div className="flex flex-wrap items-center gap-1.5 pl-8 pt-1 border-t border-zinc-800/70">
+                  <span className="text-[10px] text-zinc-500 mr-1">Cor:</span>
+                  {RIDER_COLOR_PRESETS.map((preset) => {
+                    const active = r.colorHex.toLowerCase() === preset.hex.toLowerCase();
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.name}
+                        aria-label={`Cor ${preset.name} para ${r.name}`}
+                        onClick={() => void handleColorPick(r.id, preset.hex)}
+                        style={{ backgroundColor: preset.hex }}
+                        className={`h-4 w-4 rounded-full border transition ${
+                          active
+                            ? 'ring-2 ring-amber-400 border-white scale-110'
+                            : 'border-zinc-500/60 opacity-75 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             );

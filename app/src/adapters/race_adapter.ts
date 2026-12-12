@@ -4,6 +4,32 @@ import type { GameMode, RiderProfile, StageClassification, WeatherCondition } fr
 import type { MeteoTokenType, TerrainType } from '../models/track';
 import { stageRaceWireSchema, type StageRaceWire } from '../wire/race_wire';
 
+export interface RiderColorPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly hex: string;
+  readonly lightText: boolean;
+}
+
+/** Cores oficiais das miniaturas de Flamme Rouge (Base + Peloton + extras) */
+export const RIDER_COLOR_PRESETS: readonly RiderColorPreset[] = [
+  { id: 'red', name: 'Vermelho', hex: '#dc2626', lightText: true },
+  { id: 'blue', name: 'Azul', hex: '#2563eb', lightText: true },
+  { id: 'green', name: 'Verde', hex: '#16a34a', lightText: true },
+  { id: 'black', name: 'Preto', hex: '#18181b', lightText: true },
+  { id: 'pink', name: 'Rosa', hex: '#ec4899', lightText: true },
+  { id: 'white', name: 'Branco', hex: '#f4f4f5', lightText: false },
+  { id: 'yellow', name: 'Amarelo', hex: '#eab308', lightText: false },
+  { id: 'orange', name: 'Laranja', hex: '#ea580c', lightText: true },
+  { id: 'purple', name: 'Roxo', hex: '#9333ea', lightText: true },
+  { id: 'gray', name: 'Cinza', hex: '#71717a', lightText: true },
+];
+
+export function isLightRiderColor(hex: string): boolean {
+  const preset = RIDER_COLOR_PRESETS.find((c) => c.hex.toLowerCase() === hex.toLowerCase());
+  return preset ? !preset.lightText : false;
+}
+
 export const MODE_LABELS: Readonly<Record<GameMode, string>> = {
   OSK_SOLO: 'OSK Solo (3 ciclistas + Gruppetto)',
   OFFICIAL_GRAND_TOUR: 'Grand Tour Oficial (2 ciclistas + Peloton/Muscle)',
@@ -130,7 +156,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
   const trimmedHistory = model.history.slice(-15);
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: model.id,
     stageId: model.stageId,
     mode: model.mode,
@@ -157,6 +183,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
           }
         : null,
     })),
+    turnStartSquares: { ...model.turnStartSquares },
     breakawaySummary: [...model.breakawaySummary],
     lastBotDecisions: model.lastBotDecisions.map((d) => ({
       ...d,
@@ -164,6 +191,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
       returnedToBottom: [...d.returnedToBottom],
     })),
     lastTurnEvents: [...model.lastTurnEvents],
+    lastSlipstreamEvents: [...model.lastSlipstreamEvents],
     checkpointAwards: [...model.checkpointAwards],
     history: trimmedHistory.map((h) => ({
       turn: h.turn,
@@ -178,6 +206,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
             }
           : null,
       })),
+      turnStartSquares: { ...h.turnStartSquares },
       checkpointAwards: [...h.checkpointAwards],
       lastBotDecisions: h.lastBotDecisions.map((d) => ({
         ...d,
@@ -185,6 +214,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
         returnedToBottom: [...d.returnedToBottom],
       })),
       lastTurnEvents: [...h.lastTurnEvents],
+      lastSlipstreamEvents: [...h.lastSlipstreamEvents],
     })),
   };
 }
@@ -211,17 +241,21 @@ export function raceWireToModel(raw: unknown): StageRaceState {
     nextWeather: parsed.nextWeather,
     tileWeatherTokens: numericTokens,
     riders: parsed.riders.map(mapRiderFromWire),
+    turnStartSquares: parsed.turnStartSquares,
     breakawaySummary: parsed.breakawaySummary,
     lastBotDecisions: parsed.lastBotDecisions,
     lastTurnEvents: parsed.lastTurnEvents.map(mapEventFromWire),
+    lastSlipstreamEvents: parsed.lastSlipstreamEvents.map(mapEventFromWire),
     checkpointAwards: parsed.checkpointAwards,
     history: parsed.history.map((h) => ({
       turn: h.turn,
       phase: h.phase,
       riders: h.riders.map(mapRiderFromWire),
+      turnStartSquares: h.turnStartSquares,
       checkpointAwards: h.checkpointAwards,
       lastBotDecisions: h.lastBotDecisions,
       lastTurnEvents: h.lastTurnEvents.map(mapEventFromWire),
+      lastSlipstreamEvents: h.lastSlipstreamEvents.map(mapEventFromWire),
     })),
   };
 }

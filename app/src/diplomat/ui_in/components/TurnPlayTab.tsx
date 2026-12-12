@@ -1,12 +1,22 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Flame, Play, SkipForward, Zap } from 'lucide-react';
 import {
+  AlertTriangle,
+  CheckCircle2,
+  Flame,
+  Play,
+  SkipForward,
+  Wind,
+  Zap,
+} from 'lucide-react';
+import {
+  isLightRiderColor,
   METEO_TOKEN_LABELS,
   PROFILE_LABELS,
   TERRAIN_LABELS,
 } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { PlayerCardInput, RiderState, StageRaceState } from '../../../models/race';
+import { StartGridEditor } from './StartGridEditor';
 
 interface TurnPlayTabProps {
   readonly controller: StageController;
@@ -82,22 +92,17 @@ const PRIORITY_STYLE: Readonly<Record<1 | 2 | 3 | 4, string>> = {
 };
 
 export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProps) {
-  const humanRiders = useMemo(
-    () => race.riders.filter((r) => r.isHuman),
-    [race.riders],
-  );
-  const activeHumanRiders = useMemo(
-    () => humanRiders.filter((r) => !r.finished),
-    [humanRiders],
-  );
+  const humanRiders = useMemo(() => race.riders.filter((r) => r.isHuman), [race.riders]);
+  const activeHumanRiders = useMemo(() => humanRiders.filter((r) => !r.finished), [humanRiders]);
 
-  // Estado da seleção de cartas físicas do turno atual
   const [selectedByRider, setSelectedByRider] = useState<Record<string, CardChoiceOption>>({});
-
-  // Estado do leilão de Breakaway
   const [baRiderId, setBaRiderId] = useState<string>(humanRiders[0]?.id ?? '');
   const [baCard1, setBaCard1] = useState<number>(5);
   const [baCard2, setBaCard2] = useState<number>(6);
+
+  if (race.phase === 'GRID_SETUP') {
+    return <StartGridEditor controller={controller} race={race} onRaceUpdated={onRaceUpdated} />;
+  }
 
   const handleSelectCard = (riderId: string, option: CardChoiceOption) => {
     setSelectedByRider((prev) => ({ ...prev, [riderId]: option }));
@@ -105,7 +110,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
 
   const allHumanSelected = activeHumanRiders.every((r) => selectedByRider[r.id] !== undefined);
 
-  const handleResolveTurn = async () => {
+  const handleResolveMovement = async () => {
     if (!allHumanSelected) return;
     const inputs: PlayerCardInput[] = activeHumanRiders.map((r) => {
       const opt = selectedByRider[r.id]!;
@@ -118,8 +123,13 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
         ...(opt.isStrongDescent ? { isStrongDescent: true } : {}),
       };
     });
-    const next = await controller.playTurn(race, inputs);
+    const next = await controller.playMovementPhase(race, inputs);
     setSelectedByRider({});
+    onRaceUpdated(next);
+  };
+
+  const handleApplySlipstream = async () => {
+    const next = await controller.applySlipstreamPhase(race);
     onRaceUpdated(next);
   };
 
@@ -215,7 +225,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
         </section>
       )}
 
-      {/* RESUMO DO BREAKAWAY (quando houve) */}
+      {/* RESUMO DO BREAKAWAY */}
       {race.breakawaySummary.length > 0 && race.turn === 0 && (
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-3.5 space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
@@ -259,17 +269,51 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
         </section>
       )}
 
-      {/* ENTRADA DAS CARTAS FÍSICAS DO JOGADOR */}
+      {/* FASE 2 DO TURNO: VÁCUO (SLIPSTREAMING) + EXHAUSTION + PONTOS */}
+      {race.phase === 'SLIPSTREAM' && (
+        <section className="rounded-2xl border-2 border-sky-500/70 bg-sky-950/35 p-4 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-300">
+              <Wind className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
+                Turno {race.turn} · Passo 2 de 2
+              </p>
+              <h2 className="text-sm font-bold text-zinc-100">
+                Movimentação concluída — agora aplique o Vácuo (Slipstreaming)
+              </h2>
+              <p className="text-xs text-zinc-300 mt-0.5">
+                Mova as miniaturas na mesa conforme o guia de <strong>Movimentação</strong> abaixo
+                (se precisar corrigir alguma casa, ajuste em <em>Bots &amp; Placar</em>) e depois
+                clique para aplicar o <strong>Vácuo + Checkpoints + Exhaustion</strong>.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleApplySlipstream()}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 hover:bg-sky-400 py-3 text-sm font-extrabold text-zinc-950 shadow-lg shadow-sky-950/50 transition"
+          >
+            <Wind className="h-4 w-4" />
+            2. Aplicar Vácuo (Slipstreaming) &amp; Encerrar Turno {race.turn}
+          </button>
+        </section>
+      )}
+
+      {/* FASE 1 DO TURNO: ENTRADA DAS CARTAS FÍSICAS & MOVIMENTAÇÃO */}
       {race.phase === 'RACING' && (
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900/85 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-zinc-100">
-                Turno {race.turn + 1} — Suas Cartas Físicas
-              </h2>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-red-400">
+                Turno {race.turn + 1} · Passo 1 de 2 (Movimentação)
+              </p>
+              <h2 className="text-sm font-bold text-zinc-100">Suas Cartas Físicas</h2>
               <p className="text-xs text-zinc-400">
-                Escolha suas cartas físicas na mesa e toque nos valores abaixo para os bots jogarem
-                automaticamente.
+                Escolha suas cartas físicas na mesa e toque nos valores abaixo. Primeiro resolveremos
+                só a <strong>Movimentação</strong>, depois o <strong>Vácuo</strong>.
               </p>
             </div>
             {race.weather === 'HEATWAVE' && race.mode === 'OSK_SOLO' && (
@@ -287,6 +331,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
               const token = sq ? race.tileWeatherTokens[sq.tileIndex] : undefined;
               const options = getQuickCardOptions(rider);
               const picked = selectedByRider[rider.id];
+              const lightText = !isLightRiderColor(rider.colorHex);
 
               return (
                 <div
@@ -297,7 +342,9 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
                     <div className="flex items-center gap-2">
                       <span
                         style={{ backgroundColor: rider.colorHex }}
-                        className="rounded-md px-2 py-0.5 text-xs font-extrabold text-white"
+                        className={`rounded-md px-2 py-0.5 text-xs font-extrabold border border-zinc-500/40 ${
+                          lightText ? 'text-white' : 'text-zinc-950'
+                        }`}
                       >
                         {rider.shortCode}
                       </span>
@@ -310,7 +357,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300 font-mono">
-                        Casa #{racePos}
+                        Casa #{racePos} (F{rider.lane + 1})
                       </span>
                       {sq && (
                         <span className="rounded bg-zinc-800/80 px-2 py-0.5 text-zinc-300">
@@ -359,7 +406,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
           <button
             type="button"
             disabled={!allHumanSelected}
-            onClick={() => void handleResolveTurn()}
+            onClick={() => void handleResolveMovement()}
             className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold transition ${
               allHumanSelected
                 ? 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-950/50'
@@ -368,13 +415,13 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
           >
             <Play className="h-4 w-4" />
             {allHumanSelected
-              ? `Resolver Turno ${race.turn + 1} (Bots + Movimento + Slipstream)`
+              ? `1. Resolver Movimentação (Turno ${race.turn + 1})`
               : `Selecione a carta de todos os seus ciclistas (${Object.keys(selectedByRider).length}/${activeHumanRiders.length})`}
           </button>
         </section>
       )}
 
-      {/* DECISÕES DOS BOTS NO ÚLTIMO TURNO */}
+      {/* DECISÕES DOS BOTS NO TURNO */}
       {race.lastBotDecisions.length > 0 && (
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
@@ -386,10 +433,7 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
                 ? PRIORITY_STYLE[d.priorityTier]
                 : 'border-zinc-700 bg-zinc-950 text-zinc-200';
               return (
-                <div
-                  key={d.riderId}
-                  className={`rounded-xl border p-2.5 space-y-1 ${badgeStyle}`}
-                >
+                <div key={d.riderId} className={`rounded-xl border p-2.5 space-y-1 ${badgeStyle}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold">{d.riderName}</span>
                     <span className="rounded-md bg-black/40 px-2 py-0.5 text-sm font-black font-mono">
@@ -409,15 +453,15 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
         </section>
       )}
 
-      {/* LOG DE EVENTOS DO TURNO (Guia passo-a-passo para mover na mesa) */}
-      {race.lastTurnEvents.length > 0 && (
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-            Resumo do Turno {race.turn} (Ordem de Movimento &amp; Efeitos)
+      {/* LOG DE VÁCUO & FIM DE TURNO (Separado!) */}
+      {race.lastSlipstreamEvents.length > 0 && (
+        <section className="rounded-2xl border border-sky-800/50 bg-sky-950/20 p-4 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300">
+            Fase 2 · Vácuo (Slipstreaming), Checkpoints &amp; Exhaustion — Turno {race.turn}
           </h3>
           <ul className="space-y-1.5 text-xs">
-            {race.lastTurnEvents.map((ev, idx) => {
-              const isAlert = ev.kind === 'CRASH' || ev.kind === 'EXHAUSTION';
+            {race.lastSlipstreamEvents.map((ev, idx) => {
+              const isAlert = ev.kind === 'EXHAUSTION';
               const isHighlight =
                 ev.kind === 'SLIPSTREAM' ||
                 ev.kind === 'CHECKPOINT' ||
@@ -428,13 +472,44 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
                   key={`${ev.kind}-${idx}`}
                   className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 ${
                     isAlert
-                      ? 'bg-red-950/45 border border-red-800/50 text-red-200 font-semibold'
+                      ? 'bg-red-950/55 border border-red-700/60 text-red-200 font-semibold'
                       : isHighlight
-                        ? 'bg-amber-950/35 border border-amber-800/40 text-amber-100'
+                        ? 'bg-sky-950/50 border border-sky-700/40 text-sky-100'
                         : 'bg-zinc-950/60 text-zinc-300'
                   }`}
                 >
-                  {isAlert && <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-400" />}
+                  {isAlert && (
+                    <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-400" />
+                  )}
+                  <span>{ev.message}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* LOG DE MOVIMENTAÇÃO (Separado!) */}
+      {race.lastTurnEvents.length > 0 && (
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+            Fase 1 · Ordem de Movimentação — Turno {race.turn}
+          </h3>
+          <ul className="space-y-1.5 text-xs">
+            {race.lastTurnEvents.map((ev, idx) => {
+              const isAlert = ev.kind === 'CRASH' || ev.kind === 'GRUPPETTO_SWAP';
+              return (
+                <li
+                  key={`${ev.kind}-${idx}`}
+                  className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 ${
+                    isAlert
+                      ? 'bg-red-950/45 border border-red-800/50 text-red-200 font-semibold'
+                      : 'bg-zinc-950/60 text-zinc-300'
+                  }`}
+                >
+                  {isAlert && (
+                    <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-400" />
+                  )}
                   <span>{ev.message}</span>
                 </li>
               );

@@ -193,31 +193,43 @@ export const breakawayBidSummaryWireSchema = z.object({
   wonBreakaway: z.boolean(),
 });
 
+export const racePhaseWireSchema = z.enum([
+  'GRID_SETUP',
+  'BREAKAWAY',
+  'RACING',
+  'SLIPSTREAM',
+  'FINISHED',
+]);
+
 export const stageRaceSnapshotWireSchema = z.object({
   turn: z.number().int().min(0),
-  phase: z.enum(['SETUP', 'BREAKAWAY', 'RACING', 'FINISHED']),
+  phase: racePhaseWireSchema,
   riders: z.array(riderStateWireSchema),
+  turnStartSquares: z.record(z.string(), z.number().int().min(0)),
   checkpointAwards: z.array(checkpointAwardWireSchema),
   lastBotDecisions: z.array(botDecisionWireSchema),
   lastTurnEvents: z.array(turnEventWireSchema),
+  lastSlipstreamEvents: z.array(turnEventWireSchema),
 });
 
 export const stageRaceWireSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   id: z.string().min(1),
   stageId: z.string().min(1),
   mode: gameModeWireSchema,
   isTimeTrial: z.boolean(),
-  phase: z.enum(['SETUP', 'BREAKAWAY', 'RACING', 'FINISHED']),
+  phase: racePhaseWireSchema,
   turn: z.number().int().min(0),
   track: compiledTrackWireSchema,
   weather: weatherConditionWireSchema,
   nextWeather: weatherConditionWireSchema,
   tileWeatherTokens: z.record(z.string(), meteoTokenWireSchema),
   riders: z.array(riderStateWireSchema),
+  turnStartSquares: z.record(z.string(), z.number().int().min(0)),
   breakawaySummary: z.array(breakawayBidSummaryWireSchema),
   lastBotDecisions: z.array(botDecisionWireSchema),
   lastTurnEvents: z.array(turnEventWireSchema),
+  lastSlipstreamEvents: z.array(turnEventWireSchema),
   checkpointAwards: z.array(checkpointAwardWireSchema),
   history: z.array(stageRaceSnapshotWireSchema),
 });

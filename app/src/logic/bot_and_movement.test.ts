@@ -2,9 +2,19 @@ import { describe, expect, it } from 'vitest';
 import type { EnergyCard } from '../models/deck';
 import type { RiderState } from '../models/race';
 import { decideBotCard } from './bot_ai';
-import { resolveRaceTurn, undoLastTurn } from './movement_engine';
+import {
+  resolveMovementPhase,
+  resolveRaceTurn,
+  resolveSlipstreamAndEndPhase,
+  undoLastTurn,
+} from './movement_engine';
 import { STAGE_PRESETS } from './stage_presets';
-import { createStageRace } from './stage_setup';
+import {
+  confirmStartingGrid,
+  createStageRace,
+  placeRiderOnStartGrid,
+  updateRiderColor,
+} from './stage_setup';
 import { buildCustomStageBlueprint, compileTrack } from './track_compiler';
 
 function createTestRng(seed = 101) {
@@ -170,10 +180,75 @@ describe('bot_ai & movement_engine (OSK Solo + Grand Tour Oficial)', () => {
     const totalCombative = afterTurn1.riders.reduce((sum, r) => sum + r.combativeTokens, 0);
     expect(totalCombative).toBe(1);
 
-    // Undo restaura turno 0 perfeitamente
-    const reverted = undoLastTurn(afterTurn1);
+    // Undo desfaz 1 passo por vez (Vácuo -> SLIPSTREAM, depois Movimentação -> RACING turno 0)
+    const afterUndoSlipstream = undoLastTurn(afterTurn1);
+    expect(afterUndoSlipstream.phase).toBe('SLIPSTREAM');
+    const reverted = undoLastTurn(afterUndoSlipstream);
     expect(reverted.turn).toBe(0);
     expect(reverted.riders).toEqual(initial.riders);
+  });
+
+  it('separa fase de Movimentação e fase de Vácuo (Slipstreaming), permite grid customizado e troca de cores', () => {
+    const rng = createTestRng(21);
+    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf25-01')!;
+    const initial = createStageRace({
+      id: 'split-test',
+      blueprint: stage1,
+      mode: 'OSK_SOLO',
+      weather: 'SUN',
+      nextWeather: 'SUN',
+      useMuscleBots: false,
+      useSpecialists: false,
+      nextInt: rng,
+    });
+
+    // Começa na fase GRID_SETUP
+    expect(initial.phase).toBe('GRID_SETUP');
+
+    // Troca Seu Rouleur com Seu Sprinteur na largada e muda cor do Sprinteur para Rosa
+    const withSwappedGrid = placeRiderOnStartGrid(initial, 'player-rlr', 3, 0);
+    expect(withSwappedGrid.riders.find((r) => r.id === 'player-rlr')?.squareIndex).toBe(3);
+    expect(withSwappedGrid.riders.find((r) => r.id === 'player-spr')?.squareIndex).toBe(1);
+
+    const withPink = updateRiderColor(withSwappedGrid, 'player-spr', '#ec4899', false);
+    expect(withPink.riders.find((r) => r.id === 'player-spr')?.colorHex).toBe('#ec4899');
+    expect(withPink.riders.find((r) => r.id === 'player-rlr')?.colorHex).not.toBe('#ec4899');
+
+    // Confirma grid -> vai para BREAKAWAY (tile 2)
+    expect(confirmStartingGrid(withPink).phase).toBe('BREAKAWAY');
+
+    // Teste isolado da separação Movimento vs Vácuo:
+    // Ciclista A em #10, Ciclista B em #8 (gap de 1 casa vazia #9) -> após Movimento fica em SLIPSTREAM; após Vácuo B puxa para #9!
+    const twoRiders = {
+      ...initial,
+      phase: 'RACING' as const,
+      riders: initial.riders
+        .filter((r) => r.id === 'player-spr' || r.id === 'player-rlr')
+        .map((r) =>
+          r.id === 'player-spr'
+            ? { ...r, squareIndex: 6, lane: 0 }
+            : { ...r, squareIndex: 4, lane: 0 },
+        ),
+    };
+
+    const afterMove = resolveMovementPhase(
+      twoRiders,
+      [
+        { riderId: 'player-spr', cardValue: 4 }, // 6 -> 10
+        { riderId: 'player-rlr', cardValue: 4 }, // 4 -> 8
+      ],
+      rng,
+    );
+
+    expect(afterMove.phase).toBe('SLIPSTREAM');
+    expect(afterMove.riders.find((r) => r.id === 'player-spr')?.squareIndex).toBe(10);
+    // Antes de aplicar vácuo, Rouleur ainda está na 8!
+    expect(afterMove.riders.find((r) => r.id === 'player-rlr')?.squareIndex).toBe(8);
+
+    const afterSlipstream = resolveSlipstreamAndEndPhase(afterMove);
+    expect(afterSlipstream.phase).toBe('RACING');
+    // Após fase de vácuo, Rouleur puxou para a casa 9!
+    expect(afterSlipstream.riders.find((r) => r.id === 'player-rlr')?.squareIndex).toBe(9);
   });
 
   it('inverte posições quando um ciclista é bloqueado pelo Gruppetto e aplica Slipstreaming', () => {

@@ -1,4 +1,8 @@
-import { METEO_TOKEN_LABELS, STAGE_CLASS_LABELS } from '../../../adapters/race_adapter';
+import {
+  isLightRiderColor,
+  METEO_TOKEN_LABELS,
+  STAGE_CLASS_LABELS,
+} from '../../../adapters/race_adapter';
 import type { StageRaceState } from '../../../models/race';
 import type { TerrainType } from '../../../models/track';
 
@@ -275,18 +279,23 @@ export function TrackStripSvg({ race }: TrackStripSvgProps) {
                       {sq.lanes}f
                     </span>
                   ) : (
-                    ridersHere.map((r) => (
-                      <span
-                        key={r.id}
-                        title={`${r.name} (Faixa ${r.lane + 1}${r.crashed ? ' · CAÍDO' : ''})`}
-                        style={{ backgroundColor: r.colorHex }}
-                        className={`rounded px-1 py-0.5 text-[10px] font-bold text-white text-center leading-none shadow-sm ${
-                          r.isHuman ? 'ring-1 ring-yellow-300' : ''
-                        } ${r.crashed ? 'opacity-60 line-through' : ''}`}
-                      >
-                        {r.shortCode}
-                      </span>
-                    ))
+                    ridersHere.map((r) => {
+                      const lightText = !isLightRiderColor(r.colorHex);
+                      return (
+                        <span
+                          key={r.id}
+                          title={`${r.name} (Faixa ${r.lane + 1}${r.crashed ? ' · CAÍDO' : ''})`}
+                          style={{ backgroundColor: r.colorHex }}
+                          className={`rounded px-1 py-0.5 text-[10px] font-bold text-center leading-none shadow-sm border border-zinc-500/40 ${
+                            lightText ? 'text-white' : 'text-zinc-950'
+                          } ${r.isHuman ? 'ring-1 ring-yellow-300' : ''} ${
+                            r.crashed ? 'opacity-60 line-through' : ''
+                          }`}
+                        >
+                          {r.shortCode}
+                        </span>
+                      );
+                    })
                   )}
                 </div>
               </div>

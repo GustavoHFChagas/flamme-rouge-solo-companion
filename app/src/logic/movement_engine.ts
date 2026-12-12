@@ -4,6 +4,7 @@ import type {
   CheckpointAward,
   PlayerCardInput,
   RiderState,
+  StageRaceSnapshot,
   StageRaceState,
   TurnEvent,
 } from '../models/race';
@@ -40,7 +41,7 @@ function getGruppettoSteps(squareIndex: number, track: CompiledTrack): number {
   const sq = track.squares[squareIndex];
   if (sq?.terrain === 'ASCENT') return 3;
   if (sq?.terrain === 'DESCENT') return 6;
-  return 5; // FLAT, SUPPLY, START, COBBLESTONES
+  return 5;
 }
 
 function isBiggestCardForFog(rider: RiderState, card: EnergyCard): boolean {
@@ -139,37 +140,41 @@ function canSlipstreamAtSquare(
   return !hasCrashed;
 }
 
+function makeSnapshot(state: StageRaceState): StageRaceSnapshot {
+  return {
+    turn: state.turn,
+    phase: state.phase,
+    riders: state.riders,
+    turnStartSquares: state.turnStartSquares,
+    checkpointAwards: state.checkpointAwards,
+    lastBotDecisions: state.lastBotDecisions,
+    lastTurnEvents: state.lastTurnEvents,
+    lastSlipstreamEvents: state.lastSlipstreamEvents,
+  };
+}
+
 /**
- * Executa um turno completo de corrida (Fase de Energia dos Bots → Movimento →
- * Quedas → Gruppetto → Slipstreaming → Checkpoints/Chegada → Exhaustion → Super Combativo).
+ * FASE 1 DO TURNO — Movimentação:
+ * Compra cartas dos bots, move todos os ciclistas (frente→trás, direita→esquerda),
+ * resolve bloqueios, inversões do Gruppetto e quedas (Wet/Fog/Storm), e pausa na fase
+ * `SLIPSTREAM` para o jogador mover as miniaturas antes de aplicar o vácuo.
  */
-export function resolveRaceTurn(
+export function resolveMovementPhase(
   state: StageRaceState,
   playerInputs: readonly PlayerCardInput[],
   nextInt: NextIntFn,
 ): StageRaceState {
   const nextTurn = state.turn + 1;
-  const { track, tileWeatherTokens, weather, mode, isTimeTrial } = state;
+  const { track, tileWeatherTokens, weather, mode } = state;
 
   const events: TurnEvent[] = [];
   const botDecisions: BotDecisionRecord[] = [];
-  const newAwards: CheckpointAward[] = [...state.checkpointAwards];
+  const snapshot = makeSnapshot(state);
 
-  // Snapshot para Undo
-  const snapshot = {
-    turn: state.turn,
-    phase: state.phase,
-    riders: state.riders,
-    checkpointAwards: state.checkpointAwards,
-    lastBotDecisions: state.lastBotDecisions,
-    lastTurnEvents: state.lastTurnEvents,
-  };
-
-  // 1. Determinar carta de cada ciclista (jogador físico + bots)
   const chosenCards = new Map<string, EnergyCard>();
   const workingRiders: RiderState[] = state.riders.map((r) => ({ ...r }));
 
-  // Em Grand Tour Oficial, o Peloton Team compartilha 1 único baralho entre seus 2 ciclistas!
+  // Em Grand Tour Oficial, o Peloton Team compartilha 1 único baralho entre seus 2 ciclistas
   const officialPelotonRiders =
     mode === 'OFFICIAL_GRAND_TOUR'
       ? workingRiders
@@ -189,7 +194,6 @@ export function resolveRaceTurn(
     });
     botDecisions.push(botRes.decision);
 
-    // Atualiza o deck compartilhado no líder do Peloton
     const frontIdx = workingRiders.findIndex((r) => r.id === frontPeloton.id);
     if (frontIdx !== -1) {
       workingRiders[frontIdx] = {
@@ -200,7 +204,6 @@ export function resolveRaceTurn(
 
     officialPelotonRiders.forEach((pr, idx) => {
       if (botRes.chosenCard.isAttack29 && officialPelotonRiders.length >= 2) {
-        // Carta Attack! 2/9 oficial: frente move 2, trás move 9!
         const val = idx === 0 ? 2 : 9;
         chosenCards.set(pr.id, {
           ...botRes.chosenCard,
@@ -243,19 +246,17 @@ export function resolveRaceTurn(
     }
   }
 
-  // Guarda posição anterior para detecção de checkpoints (Sprint / KOM)
-  const prevSquareById = new Map<string, number>();
+  // Guarda posição inicial do turno para checar checkpoints ao final da fase de Vácuo
+  const turnStartSquares: Record<string, number> = {};
   for (const r of workingRiders) {
-    prevSquareById.set(r.id, r.squareIndex);
+    turnStartSquares[r.id] = r.squareIndex;
   }
 
-  // 2. Ordem de movimentação: frente -> trás, direita -> esquerda (lane 0 -> 1 -> 2)
+  // Ordem oficial de movimentação: frente -> trás, faixa direita (0) -> esquerda (1, 2)
   const moveOrderIds = workingRiders
     .filter((r) => !r.finished)
     .sort((a, b) => b.squareIndex - a.squareIndex || a.lane - b.lane)
     .map((r) => r.id);
-
-  let finishCounter = workingRiders.filter((r) => r.finished).length;
 
   for (const riderId of moveOrderIds) {
     const idx = workingRiders.findIndex((r) => r.id === riderId);
@@ -272,7 +273,6 @@ export function resolveRaceTurn(
     const maxSquare = track.squares.length - 1;
     let targetSquare = Math.min(maxSquare, rider.squareIndex + desiredSteps);
 
-    // Checar se alguma casa intermediária está totalmente bloqueada por ciclistas caídos
     for (let s = rider.squareIndex + 1; s <= targetSquare; s += 1) {
       if (isSquareFullyCrashedBlocked(workingRiders, s, rider.id, track)) {
         targetSquare = s - 1;
@@ -280,7 +280,6 @@ export function resolveRaceTurn(
       }
     }
 
-    // Regra OSK do Gruppetto: se um ciclista tenta parar em uma casa bloqueada pelo Gruppetto -> inverte posições!
     const gruppettoAtTarget =
       !rider.isGruppetto &&
       workingRiders.find((r) => r.isGruppetto && r.squareIndex === targetSquare);
@@ -302,7 +301,7 @@ export function resolveRaceTurn(
       events.push({
         kind: 'GRUPPETTO_SWAP',
         riderId: rider.id,
-        message: `${rider.name} bloqueado pelo Gruppetto: posições invertidas (casa ${chosenSquare - track.startLineIndex + 1})`,
+        message: `${rider.name} bloqueado pelo Gruppetto: posições invertidas (casa #${chosenSquare - track.startLineIndex + 1})`,
       });
     } else {
       while (chosenLane === null && chosenSquare > rider.squareIndex) {
@@ -318,7 +317,6 @@ export function resolveRaceTurn(
     const intendedMax = Math.min(maxSquare, rider.squareIndex + desiredSteps);
     const lostSpaces = intendedMax - chosenSquare;
 
-    // Verificar Queda (Wet / Fog / Storm) — Gruppetto nunca cai
     let crashedNow = false;
     if (!rider.isGruppetto && lostSpaces > 0) {
       const landSq = track.squares[chosenSquare];
@@ -361,8 +359,8 @@ export function resolveRaceTurn(
       riderId: rider.id,
       message: rider.isGruppetto
         ? `Gruppetto avançou ${desiredSteps} casa(s) → #${nextDist}`
-        : `${rider.name} jogou ${card?.label ?? '?'} (efetivo ${desiredSteps}): #${prevDist} → #${nextDist}${
-            lostSpaces > 0 ? ` (bloqueado -${lostSpaces})` : ''
+        : `${rider.name} jogou ${card?.label ?? '?'} (efetivo ${desiredSteps}): #${prevDist} → #${nextDist} (faixa ${chosenLane + 1})${
+            lostSpaces > 0 ? ` · bloqueado -${lostSpaces}` : ''
           }`,
     });
 
@@ -374,10 +372,41 @@ export function resolveRaceTurn(
     };
   }
 
-  // 3. Fase de Slipstreaming (desativado em Time Trial!)
-  if (!isTimeTrial) {
+  return {
+    ...state,
+    turn: nextTurn,
+    phase: 'SLIPSTREAM',
+    riders: workingRiders,
+    turnStartSquares,
+    lastBotDecisions: botDecisions,
+    lastTurnEvents: events,
+    lastSlipstreamEvents: [],
+    history: [...state.history, snapshot],
+  };
+}
+
+/**
+ * FASE 2 DO TURNO — Vácuo (Slipstreaming), Checkpoints, Chegada, Exhaustion e Super Combativo.
+ */
+export function resolveSlipstreamAndEndPhase(state: StageRaceState): StageRaceState {
+  const { track, tileWeatherTokens, weather, mode, isTimeTrial, turn } = state;
+  const snapshot = makeSnapshot(state);
+
+  const workingRiders: RiderState[] = state.riders.map((r) => ({ ...r }));
+  const slipstreamEvents: TurnEvent[] = [];
+  const newAwards: CheckpointAward[] = [...state.checkpointAwards];
+
+  // 1. Fase de Slipstreaming (desativada em Time Trial)
+  if (isTimeTrial) {
+    slipstreamEvents.push({
+      kind: 'SLIPSTREAM',
+      message: 'Time Trial (ITT): sem Slipstreaming nesta etapa.',
+    });
+  } else {
     let changed = true;
     let safety = 0;
+    let anySlipstream = false;
+
     while (changed && safety < 25) {
       changed = false;
       safety += 1;
@@ -386,7 +415,6 @@ export function resolveRaceTurn(
         (a, b) => a - b,
       );
 
-      // Identificar grupos contíguos da retaguarda para a frente
       const groups: number[][] = [];
       for (const sqIdx of occupiedSquares) {
         const lastGroup = groups[groups.length - 1];
@@ -403,7 +431,6 @@ export function resolveRaceTurn(
         const frontOfTrailing = trailing[trailing.length - 1]!;
         const backOfLeading = leading[0]!;
 
-        // Exatamente 1 casa vazia entre os grupos
         if (backOfLeading - frontOfTrailing !== 2) continue;
 
         if (
@@ -413,7 +440,7 @@ export function resolveRaceTurn(
           continue;
         }
 
-        // Move todos do grupo (da frente para trás, respeitando funil 3->2 faixas em Supply!)
+        const pulledNames: string[] = [];
         const squaresDesc = [...trailing].sort((a, b) => b - a);
         let funnelBlocked = false;
 
@@ -430,12 +457,12 @@ export function resolveRaceTurn(
           const maxMovable = destSq.isAfterFinish ? ridersHere.length : destSq.lanes;
 
           if (ridersHere.length > maxMovable) {
-            // Regra oficial Peloton (funil 3->2 em Supply): os 2 da direita avançam, o 3º fica na faixa 0 e trava quem está atrás
             const movers = ridersHere.slice(0, maxMovable);
             const stayers = ridersHere.slice(maxMovable);
             movers.forEach((m, newLane) => {
               const rIdx = workingRiders.findIndex((r) => r.id === m.id);
               workingRiders[rIdx] = { ...m, squareIndex: destIdx, lane: newLane };
+              pulledNames.push(m.name);
             });
             stayers.forEach((st, newLane) => {
               const rIdx = workingRiders.findIndex((r) => r.id === st.id);
@@ -443,31 +470,41 @@ export function resolveRaceTurn(
             });
             funnelBlocked = true;
             changed = true;
-            events.push({
+            anySlipstream = true;
+            slipstreamEvents.push({
               kind: 'SLIPSTREAM',
-              message: `Slipstream parcial (funil ${ridersHere.length}→${maxMovable} faixas) na casa #${destIdx - track.startLineIndex + 1}.`,
+              message: `Vácuo parcial (funil ${ridersHere.length}→${maxMovable} faixas) para #${destIdx - track.startLineIndex + 1}: ${movers.map((m) => m.name).join(', ')}.`,
             });
           } else {
             for (const m of ridersHere) {
               const rIdx = workingRiders.findIndex((r) => r.id === m.id);
               workingRiders[rIdx] = { ...m, squareIndex: destIdx };
+              pulledNames.push(m.name);
             }
             changed = true;
+            anySlipstream = true;
           }
         }
 
         if (changed) {
-          events.push({
+          slipstreamEvents.push({
             kind: 'SLIPSTREAM',
-            message: `Slipstreaming: grupo na casa #${frontOfTrailing - track.startLineIndex + 1} puxou +1 casa!`,
+            message: `Vácuo (+1 casa): ${pulledNames.join(', ')} puxaram atrás da casa #${backOfLeading - track.startLineIndex + 1}.`,
           });
-          break; // Recomputar grupos do zero após movimento em cadeia
+          break;
         }
       }
     }
+
+    if (!anySlipstream) {
+      slipstreamEvents.push({
+        kind: 'SLIPSTREAM',
+        message: 'Nenhum grupo elegível para Vácuo (Slipstreaming) neste turno.',
+      });
+    }
   }
 
-  // 4. Checkpoints (Sprint / KOM) e Chegada (Finish Line)
+  // 2. Checkpoints (Sprint / KOM)
   for (const cp of track.checkpoints) {
     if (cp.kind === 'REFRESH') continue;
     const alreadyAwardedCount = newAwards.filter((a) => a.checkpointId === cp.id).length;
@@ -476,7 +513,7 @@ export function resolveRaceTurn(
     const crossers = workingRiders
       .filter((r) => !r.isGruppetto)
       .filter((r) => {
-        const prev = prevSquareById.get(r.id) ?? r.squareIndex;
+        const prev = state.turnStartSquares[r.id] ?? r.squareIndex;
         return prev < cp.squareIndex && r.squareIndex >= cp.squareIndex;
       })
       .sort((a, b) => b.squareIndex - a.squareIndex || a.lane - b.lane);
@@ -492,7 +529,7 @@ export function resolveRaceTurn(
         kind: cp.kind,
         riderId: crosser.id,
         points: pts,
-        turn: nextTurn,
+        turn,
       });
 
       const rIdx = workingRiders.findIndex((r) => r.id === crosser.id);
@@ -504,7 +541,7 @@ export function resolveRaceTurn(
             : { ...curr, komPoints: curr.komPoints + pts };
       }
 
-      events.push({
+      slipstreamEvents.push({
         kind: 'CHECKPOINT',
         riderId: crosser.id,
         message: `${cp.kind} (${cp.label}): ${crosser.name} ganhou +${pts} pt(s)!`,
@@ -512,7 +549,8 @@ export function resolveRaceTurn(
     }
   }
 
-  // Chegada
+  // 3. Chegada (Finish Line)
+  let finishCounter = workingRiders.filter((r) => r.finished).length;
   const newlyFinished = workingRiders
     .filter((r) => !r.finished && r.squareIndex >= track.finishLineIndex)
     .sort((a, b) => b.squareIndex - a.squareIndex || a.lane - b.lane);
@@ -524,18 +562,18 @@ export function resolveRaceTurn(
       workingRiders[rIdx] = {
         ...workingRiders[rIdx]!,
         finished: true,
-        finishTurn: nextTurn,
+        finishTurn: turn,
         finishOrder: finishCounter,
       };
-      events.push({
+      slipstreamEvents.push({
         kind: 'FINISH',
         riderId: fin.id,
-        message: `Chegada! ${fin.name} cruzou a meta em ${finishCounter}º lugar (turno ${nextTurn}).`,
+        message: `Chegada! ${fin.name} cruzou a meta em ${finishCounter}º lugar (turno ${turn}).`,
       });
     }
   }
 
-  // 5. Fase de Exhaustion (ciclistas humanos com casa vazia à frente; isenção atrás do Gruppetto)
+  // 4. Exhaustion (ciclistas humanos com casa vazia à frente; isenção atrás do Gruppetto)
   const gruppetto = workingRiders.find((r) => r.isGruppetto);
   for (let i = 0; i < workingRiders.length; i += 1) {
     const r = workingRiders[i]!;
@@ -544,7 +582,6 @@ export function resolveRaceTurn(
     const frontOccupied = workingRiders.some((other) => other.squareIndex === r.squareIndex + 1);
     if (frontOccupied) continue;
 
-    // Regra OSK: atrás e descolado do Gruppetto não ganha Exhaustion
     if (mode === 'OSK_SOLO' && gruppetto && r.squareIndex <= gruppetto.squareIndex - 2) {
       continue;
     }
@@ -557,14 +594,14 @@ export function resolveRaceTurn(
       mode === 'OSK_SOLO' && weather === 'HEATWAVE'
         ? ' → HEATWAVE: coloque no TOPO do baralho!'
         : ' → coloque no descarte.';
-    events.push({
+    slipstreamEvents.push({
       kind: 'EXHAUSTION',
       riderId: r.id,
       message: `Exhaustion para ${r.name}${heatwaveNote}`,
     });
   }
 
-  // 6. Super Combativo (OSK): líder da corrida ao fim do turno ganha +1 token
+  // 5. Super Combativo (OSK): líder da corrida ao fim do turno ganha +1 token
   if (mode === 'OSK_SOLO') {
     const activeLeader = workingRiders
       .filter((r) => !r.isGruppetto && !r.finished)
@@ -577,7 +614,7 @@ export function resolveRaceTurn(
           ...workingRiders[idx]!,
           combativeTokens: workingRiders[idx]!.combativeTokens + 1,
         };
-        events.push({
+        slipstreamEvents.push({
           kind: 'COMBATIVE',
           riderId: activeLeader.id,
           message: `Super Combativo: ${activeLeader.name} lidera o turno (+1 token).`,
@@ -592,14 +629,24 @@ export function resolveRaceTurn(
 
   return {
     ...state,
-    turn: nextTurn,
     phase: allNonGruppettoFinished ? 'FINISHED' : 'RACING',
     riders: workingRiders,
-    lastBotDecisions: botDecisions,
-    lastTurnEvents: events,
     checkpointAwards: newAwards,
+    lastSlipstreamEvents: slipstreamEvents,
     history: [...state.history, snapshot],
   };
+}
+
+/**
+ * Helper composto para testes/atalhos: executa Fase 1 (Movimentação) + Fase 2 (Vácuo/Fim de Turno).
+ */
+export function resolveRaceTurn(
+  state: StageRaceState,
+  playerInputs: readonly PlayerCardInput[],
+  nextInt: NextIntFn,
+): StageRaceState {
+  const afterMove = resolveMovementPhase(state, playerInputs, nextInt);
+  return resolveSlipstreamAndEndPhase(afterMove);
 }
 
 /**
@@ -627,7 +674,7 @@ export function moveRiderManually(
 }
 
 /**
- * Desfaz o último turno resolvido.
+ * Desfaz o último passo (Vácuo ou Movimentação).
  */
 export function undoLastTurn(state: StageRaceState): StageRaceState {
   const last = state.history[state.history.length - 1];
@@ -637,9 +684,11 @@ export function undoLastTurn(state: StageRaceState): StageRaceState {
     turn: last.turn,
     phase: last.phase,
     riders: last.riders,
+    turnStartSquares: last.turnStartSquares,
     checkpointAwards: last.checkpointAwards,
     lastBotDecisions: last.lastBotDecisions,
     lastTurnEvents: last.lastTurnEvents,
+    lastSlipstreamEvents: last.lastSlipstreamEvents,
     history: state.history.slice(0, -1),
   };
 }

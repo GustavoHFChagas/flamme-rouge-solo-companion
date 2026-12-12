@@ -2,9 +2,19 @@ import { raceModelToWire, raceWireToModel } from '../adapters/race_adapter';
 import type { RngPort } from '../diplomat/rng_out';
 import type { StoragePort } from '../diplomat/storage_out';
 import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
-import { moveRiderManually, resolveRaceTurn, undoLastTurn } from '../logic/movement_engine';
+import {
+  moveRiderManually,
+  resolveMovementPhase,
+  resolveSlipstreamAndEndPhase,
+  undoLastTurn,
+} from '../logic/movement_engine';
 import { STAGE_PRESETS } from '../logic/stage_presets';
-import { createStageRace } from '../logic/stage_setup';
+import {
+  confirmStartingGrid,
+  createStageRace,
+  placeRiderOnStartGrid,
+  updateRiderColor,
+} from '../logic/stage_setup';
 import { buildCustomStageBlueprint } from '../logic/track_compiler';
 import {
   dealMeteoTokens,
@@ -41,9 +51,26 @@ export interface StageController {
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
   rerollWeather(race: StageRaceState): Promise<StageRaceState>;
+  placeOnStartGrid(
+    race: StageRaceState,
+    riderId: string,
+    targetSquareIndex: number,
+    targetLane: number,
+  ): Promise<StageRaceState>;
+  confirmGrid(race: StageRaceState): Promise<StageRaceState>;
+  setRiderColor(
+    race: StageRaceState,
+    riderId: string,
+    colorHex: string,
+    applyToTeam?: boolean,
+  ): Promise<StageRaceState>;
   runBreakaway(race: StageRaceState, playerBid: PlayerBreakawayBid | null): Promise<StageRaceState>;
   skipBreakaway(race: StageRaceState): Promise<StageRaceState>;
-  playTurn(race: StageRaceState, playerInputs: readonly PlayerCardInput[]): Promise<StageRaceState>;
+  playMovementPhase(
+    race: StageRaceState,
+    playerInputs: readonly PlayerCardInput[],
+  ): Promise<StageRaceState>;
+  applySlipstreamPhase(race: StageRaceState): Promise<StageRaceState>;
   adjustRiderSquare(
     race: StageRaceState,
     riderId: string,
@@ -143,11 +170,35 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       });
     },
 
+    async placeOnStartGrid(
+      race: StageRaceState,
+      riderId: string,
+      targetSquareIndex: number,
+      targetLane: number,
+    ): Promise<StageRaceState> {
+      const next = placeRiderOnStartGrid(race, riderId, targetSquareIndex, targetLane);
+      return persist(next);
+    },
+
+    async confirmGrid(race: StageRaceState): Promise<StageRaceState> {
+      const next = confirmStartingGrid(race);
+      return persist(next);
+    },
+
+    async setRiderColor(
+      race: StageRaceState,
+      riderId: string,
+      colorHex: string,
+      applyToTeam = false,
+    ): Promise<StageRaceState> {
+      const next = updateRiderColor(race, riderId, colorHex, applyToTeam);
+      return persist(next);
+    },
+
     async runBreakaway(
       race: StageRaceState,
       playerBid: PlayerBreakawayBid | null,
     ): Promise<StageRaceState> {
-      // Linha de Breakaway na peça #2 (5 casas após a largada)
       const breakawaySquare = Math.min(
         race.track.finishLineIndex - 1,
         race.track.startLineIndex + 5,
@@ -174,11 +225,16 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       });
     },
 
-    async playTurn(
+    async playMovementPhase(
       race: StageRaceState,
       playerInputs: readonly PlayerCardInput[],
     ): Promise<StageRaceState> {
-      const next = resolveRaceTurn(race, playerInputs, rng.nextInt);
+      const next = resolveMovementPhase(race, playerInputs, rng.nextInt);
+      return persist(next);
+    },
+
+    async applySlipstreamPhase(race: StageRaceState): Promise<StageRaceState> {
+      const next = resolveSlipstreamAndEndPhase(race);
       return persist(next);
     },
 

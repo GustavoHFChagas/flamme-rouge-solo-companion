@@ -454,22 +454,113 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
     !options.blueprint.isTimeTrial &&
     options.blueprint.setupTokens.includes('2');
 
+  void hasBreakawayTile;
+
   return {
     id: options.id,
     stageId: options.blueprint.id,
     mode: options.mode,
     isTimeTrial: options.blueprint.isTimeTrial ?? false,
-    phase: hasBreakawayTile ? 'BREAKAWAY' : 'RACING',
+    phase: 'GRID_SETUP',
     turn: 0,
     track,
     weather: options.weather,
     nextWeather: options.nextWeather,
     tileWeatherTokens,
     riders,
+    turnStartSquares: {},
     breakawaySummary: [],
     lastBotDecisions: [],
     lastTurnEvents: [],
+    lastSlipstreamEvents: [],
     checkpointAwards: [],
     history: [],
+  };
+}
+
+/**
+ * Confirma o grid de largada e avança para Breakaway (se OSK com tile 2) ou direto para Racing.
+ */
+export function confirmStartingGrid(state: StageRaceState): StageRaceState {
+  const hasBreakawayTile =
+    state.mode === 'OSK_SOLO' &&
+    !state.isTimeTrial &&
+    state.track.setupTokens.includes('2');
+
+  return {
+    ...state,
+    phase: hasBreakawayTile ? 'BREAKAWAY' : 'RACING',
+  };
+}
+
+/**
+ * Reposiciona um ciclista em uma casa/faixa do grid de largada (trocando com quem já estiver lá).
+ */
+export function placeRiderOnStartGrid(
+  state: StageRaceState,
+  riderId: string,
+  targetSquareIndex: number,
+  targetLane: number,
+): StageRaceState {
+  const sq = state.track.squares[targetSquareIndex];
+  if (!sq || targetSquareIndex >= state.track.startLineIndex) {
+    return state;
+  }
+  if (targetLane < 0 || targetLane >= sq.lanes) {
+    return state;
+  }
+
+  const movingRider = state.riders.find((r) => r.id === riderId);
+  if (!movingRider) {
+    return state;
+  }
+
+  // Se já existe um ciclista naquela posição/faixa, troca de lugar com ele
+  const occupant = state.riders.find(
+    (r) => r.id !== riderId && r.squareIndex === targetSquareIndex && r.lane === targetLane,
+  );
+
+  const updatedRiders = state.riders.map((r) => {
+    if (r.id === riderId) {
+      return { ...r, squareIndex: targetSquareIndex, lane: targetLane };
+    }
+    if (occupant && r.id === occupant.id) {
+      return {
+        ...r,
+        squareIndex: movingRider.squareIndex,
+        lane: movingRider.lane,
+      };
+    }
+    return r;
+  });
+
+  return {
+    ...state,
+    riders: updatedRiders,
+  };
+}
+
+/**
+ * Atualiza a cor de um ciclista individualmente ou de todo o seu time (para combinar com as miniaturas).
+ */
+export function updateRiderColor(
+  state: StageRaceState,
+  riderId: string,
+  colorHex: string,
+  applyToTeam = false,
+): StageRaceState {
+  const target = state.riders.find((r) => r.id === riderId);
+  if (!target) {
+    return state;
+  }
+
+  return {
+    ...state,
+    riders: state.riders.map((r) => {
+      if (r.id === riderId || (applyToTeam && r.teamId === target.teamId)) {
+        return { ...r, colorHex };
+      }
+      return r;
+    }),
   };
 }
