@@ -1,4 +1,9 @@
-import { raceModelToWire, raceWireToModel } from '../adapters/race_adapter';
+import {
+  parseRaceFromJson,
+  raceModelToWire,
+  raceWireToModel,
+  serializeRaceToJson,
+} from '../adapters/race_adapter';
 import type { RngPort } from '../diplomat/rng_out';
 import type { StoragePort } from '../diplomat/storage_out';
 import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
@@ -50,6 +55,9 @@ export interface StageController {
   loadOrCreateRace(): Promise<StageRaceState>;
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
+  restartCurrentStage(race: StageRaceState): Promise<StageRaceState>;
+  exportRaceJson(race: StageRaceState): { readonly filename: string; readonly content: string };
+  importRaceJson(jsonText: string): Promise<StageRaceState>;
   rerollWeather(race: StageRaceState): Promise<StageRaceState>;
   placeOnStartGrid(
     race: StageRaceState,
@@ -151,6 +159,63 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         params.muscleTeamCount,
       );
       return persist(race);
+    },
+
+    async restartCurrentStage(race: StageRaceState): Promise<StageRaceState> {
+      const preset = STAGE_PRESETS.find((s) => s.id === race.stageId);
+      const blueprint: StageBlueprint = preset ?? {
+        id: race.stageId,
+        tourId: 'custom',
+        stageNumber: 1,
+        name: race.track.name,
+        subtitle: `Setup: ${race.track.setupTokens.join(' ')}`,
+        setupTokens: race.track.setupTokens,
+        isTimeTrial: race.isTimeTrial,
+        checkpoints: race.track.checkpoints,
+      };
+
+      const hasSpecialists = race.riders.some((r) => r.specialist !== undefined);
+      const muscleTeams = new Set(
+        race.riders.filter((r) => r.teamKind === 'BOT_MUSCLE').map((r) => r.teamId),
+      ).size;
+      const muscleTeamCount: 1 | 2 = muscleTeams >= 2 ? 2 : 1;
+
+      const fresh = buildRaceFromBlueprint(
+        blueprint,
+        race.mode,
+        race.mode === 'OFFICIAL_GRAND_TOUR',
+        hasSpecialists,
+        muscleTeamCount,
+      );
+
+      // Preserva as cores customizadas das miniaturas escolhidas pelo jogador
+      const colorById = new Map(race.riders.map((r) => [r.id, r.colorHex]));
+      const withPreservedColors: StageRaceState = {
+        ...fresh,
+        riders: fresh.riders.map((r) => ({
+          ...r,
+          colorHex: colorById.get(r.id) ?? r.colorHex,
+        })),
+      };
+
+      return persist(withPreservedColors);
+    },
+
+    exportRaceJson(race: StageRaceState): { readonly filename: string; readonly content: string } {
+      const safeStage = race.stageId.replace(/[^a-zA-Z0-9_-]/g, '-');
+      return {
+        filename: `flamme-rouge-${safeStage}-t${race.turn}.json`,
+        content: serializeRaceToJson(race),
+      };
+    },
+
+    async importRaceJson(jsonText: string): Promise<StageRaceState> {
+      const parsed = parseRaceFromJson(jsonText);
+      const normalized: StageRaceState = {
+        ...parsed,
+        id: ACTIVE_RACE_ID,
+      };
+      return persist(normalized);
     },
 
     async rerollWeather(race: StageRaceState): Promise<StageRaceState> {

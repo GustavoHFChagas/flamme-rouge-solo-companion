@@ -259,3 +259,21 @@ export function raceWireToModel(raw: unknown): StageRaceState {
     })),
   };
 }
+
+export function serializeRaceToJson(model: StageRaceState): string {
+  return JSON.stringify(raceModelToWire(model), null, 2);
+}
+
+export function parseRaceFromJson(jsonText: string): StageRaceState {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Arquivo JSON inválido ou malformado.');
+  }
+  try {
+    return raceWireToModel(raw);
+  } catch {
+    throw new Error('Este arquivo JSON não corresponde a um save válido do Flamme Rouge (schema v2).');
+  }
+}

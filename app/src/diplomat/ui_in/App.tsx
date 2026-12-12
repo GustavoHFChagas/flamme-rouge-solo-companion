@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Flag, Layers, Settings2, Undo2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import {
+  Download,
+  Flag,
+  Layers,
+  RotateCcw,
+  Settings2,
+  Undo2,
+  Upload,
+} from 'lucide-react';
 import { MODE_LABELS, WEATHER_LABELS } from '../../adapters/race_adapter';
 import type { StageController } from '../../controllers/stage_controller';
 import type { StageRaceState } from '../../models/race';
@@ -18,15 +26,67 @@ type ActiveTab = 'RACE' | 'STANDINGS' | 'SETUP';
 export function App({ controller }: AppProps) {
   const [race, setRace] = useState<StageRaceState | null>(null);
   const [tab, setTab] = useState<ActiveTab>('RACE');
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{
+    readonly kind: 'ok' | 'error';
+    readonly text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void controller.loadOrCreateRace().then(setRace);
   }, [controller]);
 
+  const showBanner = (kind: 'ok' | 'error', text: string) => {
+    setStatusBanner({ kind, text });
+    window.setTimeout(() => {
+      setStatusBanner((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
+
   const handleUndo = async () => {
     if (!race || race.history.length === 0) return;
     const prev = await controller.undoTurn(race);
     setRace(prev);
+  };
+
+  const handleConfirmRestart = async () => {
+    if (!race) return;
+    const fresh = await controller.restartCurrentStage(race);
+    setRace(fresh);
+    setConfirmRestart(false);
+    setTab('RACE');
+    showBanner('ok', 'Etapa reiniciada do início (cores das miniaturas mantidas).');
+  };
+
+  const handleExportJson = () => {
+    if (!race) return;
+    const { filename, content } = controller.exportRaceJson(race);
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    showBanner('ok', `Status salvo em ${filename}`);
+  };
+
+  const handleImportFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const restored = await controller.importRaceJson(text);
+      setRace(restored);
+      setTab('RACE');
+      showBanner('ok', `Save carregado: ${restored.track.name} (Turno ${restored.turn}).`);
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : 'Erro ao importar arquivo JSON.');
+    }
   };
 
   return (
@@ -48,7 +108,7 @@ export function App({ controller }: AppProps) {
           </div>
 
           {race && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <div
                 title={`${WEATHER_LABELS[race.weather].summary} · Próx. etapa: ${WEATHER_LABELS[race.nextWeather].name}`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/50 bg-sky-950/50 px-2.5 py-1 text-xs font-semibold text-sky-200"
@@ -75,6 +135,64 @@ export function App({ controller }: AppProps) {
                 <Undo2 className="h-3.5 w-3.5" />
                 Undo
               </button>
+
+              {confirmRestart ? (
+                <div className="inline-flex items-center gap-1 rounded-lg border border-red-600/70 bg-red-950/80 px-2 py-1 text-xs">
+                  <span className="text-red-200 font-semibold">Reiniciar?</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmRestart()}
+                    className="rounded bg-red-600 hover:bg-red-500 px-2 py-0.5 font-bold text-white"
+                  >
+                    Sim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRestart(false)}
+                    className="rounded bg-zinc-800 hover:bg-zinc-700 px-2 py-0.5 font-semibold text-zinc-300"
+                  >
+                    Não
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRestart(true)}
+                  title="Reiniciar etapa atual do zero (volta para o Grid de Largada)"
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-800/60 bg-red-950/40 hover:bg-red-900/50 px-2.5 py-1 text-xs font-semibold text-red-200 transition"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reiniciar
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleExportJson}
+                title="Exportar status atual da corrida em arquivo JSON"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/50 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Salvar JSON
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Importar status salvo de um arquivo JSON"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-700/60 bg-amber-950/40 hover:bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-200 transition"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Carregar JSON
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleImportFileChange(e)}
+                className="hidden"
+              />
             </div>
           )}
         </div>
@@ -125,6 +243,18 @@ export function App({ controller }: AppProps) {
       </nav>
 
       <main className="mx-auto w-full max-w-5xl flex-1 p-3.5 sm:p-4 space-y-4">
+        {statusBanner && (
+          <div
+            className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+              statusBanner.kind === 'ok'
+                ? 'border-emerald-600/60 bg-emerald-950/60 text-emerald-200'
+                : 'border-red-600/60 bg-red-950/60 text-red-200'
+            }`}
+          >
+            {statusBanner.text}
+          </div>
+        )}
+
         {!race ? (
           <p className="text-sm text-zinc-400">Carregando corrida...</p>
         ) : (
