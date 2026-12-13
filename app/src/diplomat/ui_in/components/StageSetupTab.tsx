@@ -1,22 +1,33 @@
 import { useState } from 'react';
-import { CloudSun, Dices, Play, Shield, Wrench } from 'lucide-react';
+import { CloudSun, Coffee, Dices, Play, Shield, Trophy, Wrench } from 'lucide-react';
 import { WEATHER_LABELS } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { StageRaceState } from '../../../models/race';
-import type { GameMode, WeatherCondition } from '../../../models/tour';
+import type { GameMode, TourChampionship, WeatherCondition } from '../../../models/tour';
 
 interface StageSetupTabProps {
   readonly controller: StageController;
   readonly race: StageRaceState;
   readonly onRaceUpdated: (next: StageRaceState) => void;
+  readonly onStartChampionship: (created: TourChampionship) => void;
 }
 
 const WEATHERS: readonly WeatherCondition[] = ['STORM', 'WIND', 'CLOUD', 'SUN', 'HEATWAVE'];
 
-export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTabProps) {
-  const presets = controller.getStagePresets();
+export function StageSetupTab({
+  controller,
+  race,
+  onRaceUpdated,
+  onStartChampionship,
+}: StageSetupTabProps) {
+  const catalogs = controller.getTourCatalogs();
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string>(catalogs[0]?.id ?? 'tdf-2025');
+  const activeCatalog = catalogs.find((c) => c.id === selectedCatalogId) ?? catalogs[0]!;
+
   const [mode, setMode] = useState<GameMode>(race.mode);
-  const [selectedStageId, setSelectedStageId] = useState<string>(presets[0]?.id ?? 'tdf25-01');
+  const [selectedStageId, setSelectedStageId] = useState<string>(
+    activeCatalog.stages[0]?.id ?? 'tdf-2025-s01',
+  );
   const [useMuscleBots, setUseMuscleBots] = useState<boolean>(mode === 'OFFICIAL_GRAND_TOUR');
   const [useSpecialists, setUseSpecialists] = useState<boolean>(true);
   const [muscleTeamCount, setMuscleTeamCount] = useState<1 | 2>(1);
@@ -25,6 +36,29 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
   const [customName, setCustomName] = useState('');
   const [customSetup, setCustomSetup] = useState('1 2 5b x e n 3 h o 8 9 p j 7b g I S 4 v');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSelectCatalog = (catalogId: string) => {
+    setSelectedCatalogId(catalogId);
+    const cat = catalogs.find((c) => c.id === catalogId);
+    if (cat?.stages[0]) {
+      setSelectedStageId(cat.stages[0].id);
+    }
+  };
+
+  const handleStartFullChampionship = async () => {
+    setErrorMsg(null);
+    const champ = await controller.startChampionship({
+      tourCatalogId: activeCatalog.id,
+      config: {
+        mode,
+        useMuscleBots,
+        useSpecialists,
+        muscleTeamCount,
+        initialPlayerExhaustion: mode === 'OFFICIAL_GRAND_TOUR' ? 3 : 0,
+      },
+    });
+    onStartChampionship(champ);
+  };
 
   const handleStartPreset = async () => {
     setErrorMsg(null);
@@ -63,7 +97,7 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
 
   return (
     <div className="space-y-4">
-      {/* Seleção de Modo de Jogo */}
+      {/* 1. Seleção de Modo de Jogo */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
           1. Escolha o Modo de Jogo
@@ -114,7 +148,6 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
           </button>
         </div>
 
-        {/* Opções do Modo */}
         <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
           {mode === 'OSK_SOLO' ? (
             <>
@@ -177,11 +210,12 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
         </div>
       </section>
 
-      {/* Catálogo de Etapas Pré-Cadastradas */}
+      {/* 2. Catálogo Organizado por Campeonato */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-            2. Selecionar Etapa (Giro 2026 · La Vuelta 2026 · TdF 2025 · Base)
+            2. Campeonatos &amp; Etapas ({catalogs.reduce((acc, c) => acc + c.stages.length, 0)}{' '}
+            etapas cadastradas)
           </h2>
           <button
             type="button"
@@ -193,25 +227,76 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {presets.map((stage) => {
+        {/* Abas de Campeonato */}
+        <div className="flex flex-wrap gap-1.5">
+          {catalogs.map((cat) => {
+            const active = cat.id === activeCatalog.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleSelectCatalog(cat.id)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                {cat.name} ({cat.stages.length})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-zinc-100">{activeCatalog.name}</p>
+            <p className="text-[11px] text-zinc-400">{activeCatalog.description}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleStartFullChampionship()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-zinc-950 transition shrink-0"
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            Jogar Campeonato Completo (1→{activeCatalog.stages.length})
+          </button>
+        </div>
+
+        {/* Lista de Etapas do Campeonato Selecionado */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-1">
+          {activeCatalog.stages.map((stage) => {
             const active = selectedStageId === stage.id;
             return (
               <button
                 key={stage.id}
                 type="button"
                 onClick={() => setSelectedStageId(stage.id)}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-xl border p-2.5 text-left transition ${
                   active
                     ? 'border-red-500 bg-zinc-800/90 text-zinc-100'
                     : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-700'
                 }`}
               >
-                <p className="text-xs font-bold">{stage.name}</p>
-                <p className="text-[11px] text-zinc-400 mt-0.5">{stage.subtitle}</p>
-                <p className="text-[10px] font-mono text-zinc-500 mt-1 truncate">
-                  {stage.setupTokens.join(' ')}
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-xs font-bold truncate">
+                    E{stage.stageNumber}. {stage.name.split(': ')[1] ?? stage.name}
+                  </p>
+                  {stage.isTimeTrial && (
+                    <span className="rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-300">
+                      ITT
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-zinc-400 mt-0.5 truncate">{stage.subtitle}</p>
+                <div className="flex items-center justify-between gap-1 mt-1">
+                  <p className="text-[9px] font-mono text-zinc-500 truncate">
+                    {stage.setupTokens.join(' ')}
+                  </p>
+                  {stage.restDayAfter && (
+                    <Coffee className="h-3 w-3 text-emerald-400 shrink-0" />
+                  )}
+                </div>
               </button>
             );
           })}
@@ -223,11 +308,11 @@ export function StageSetupTab({ controller, race, onRaceUpdated }: StageSetupTab
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-500 px-5 py-2.5 text-sm font-bold text-white transition"
         >
           <Play className="h-4 w-4" />
-          Iniciar Etapa Selecionada
+          Jogar Apenas Esta Etapa (Avulsa)
         </button>
       </section>
 
-      {/* Construtor Rápido por String */}
+      {/* 3. Construtor Rápido por String */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3">
         <div className="flex items-center gap-2 text-zinc-300">
           <Wrench className="h-4 w-4 text-amber-400" />

@@ -5,13 +5,16 @@ import {
   Layers,
   RotateCcw,
   Settings2,
+  Trophy,
   Undo2,
   Upload,
 } from 'lucide-react';
 import { MODE_LABELS, WEATHER_LABELS } from '../../adapters/race_adapter';
 import type { StageController } from '../../controllers/stage_controller';
 import type { StageRaceState } from '../../models/race';
+import type { TourChampionship } from '../../models/tour';
 import { BotsAndStandingsTab } from './components/BotsAndStandingsTab';
+import { ChampionshipTab } from './components/ChampionshipTab';
 import { FlammeRougePennant, WeatherBadgeIcon } from './components/CyclingIcons';
 import { StageSetupTab } from './components/StageSetupTab';
 import { TrackStripSvg } from './components/TrackStripSvg';
@@ -21,10 +24,11 @@ interface AppProps {
   readonly controller: StageController;
 }
 
-type ActiveTab = 'RACE' | 'STANDINGS' | 'SETUP';
+type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'STANDINGS' | 'SETUP';
 
 export function App({ controller }: AppProps) {
   const [race, setRace] = useState<StageRaceState | null>(null);
+  const [championship, setChampionship] = useState<TourChampionship | null>(null);
   const [tab, setTab] = useState<ActiveTab>('RACE');
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
@@ -34,34 +38,70 @@ export function App({ controller }: AppProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    void controller.loadOrCreateRace().then(setRace);
+    void Promise.all([controller.loadActiveChampionship(), controller.loadOrCreateRace()]).then(
+      ([loadedChamp, loadedRace]) => {
+        if (loadedChamp) {
+          setChampionship(loadedChamp);
+          setRace(loadedChamp.activeRace ?? loadedRace);
+        } else {
+          setRace(loadedRace);
+        }
+      },
+    );
   }, [controller]);
 
   const showBanner = (kind: 'ok' | 'error', text: string) => {
     setStatusBanner({ kind, text });
     window.setTimeout(() => {
       setStatusBanner((prev) => (prev?.text === text ? null : prev));
-    }, 4500);
+    }, 5000);
+  };
+
+  const handleRaceChange = (updated: StageRaceState) => {
+    setRace(updated);
+    if (championship && championship.activeRace) {
+      void controller.syncChampionshipRace(championship, updated).then(setChampionship);
+    }
   };
 
   const handleUndo = async () => {
     if (!race || race.history.length === 0) return;
     const prev = await controller.undoTurn(race);
-    setRace(prev);
+    handleRaceChange(prev);
   };
 
   const handleConfirmRestart = async () => {
     if (!race) return;
     const fresh = await controller.restartCurrentStage(race);
-    setRace(fresh);
+    handleRaceChange(fresh);
     setConfirmRestart(false);
     setTab('RACE');
     showBanner('ok', 'Etapa reiniciada do início (cores das miniaturas mantidas).');
   };
 
+  const handleCompleteChampionshipStage = async () => {
+    if (!championship) return;
+    const nextChamp = await controller.completeChampionshipStage(championship);
+    setChampionship(nextChamp);
+    if (nextChamp.activeRace) {
+      setRace(nextChamp.activeRace);
+      setTab('RACE');
+      showBanner(
+        'ok',
+        `GC e Camisas atualizadas! Bem-vindo à Etapa ${nextChamp.currentStageIndex + 1} (${nextChamp.activeRace.track.name}).`,
+      );
+    } else {
+      setTab('CHAMPIONSHIP');
+      showBanner('ok', 'Campeonato concluído! Confira o pódio final e as camisas.');
+    }
+  };
+
   const handleExportJson = () => {
-    if (!race) return;
-    const { filename, content } = controller.exportRaceJson(race);
+    if (!race && !championship) return;
+    const { filename, content } = championship
+      ? controller.exportChampionshipJson(championship)
+      : controller.exportRaceJson(race!);
+
     const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -80,14 +120,35 @@ export function App({ controller }: AppProps) {
     if (!file) return;
     try {
       const text = await file.text();
-      const restored = await controller.importRaceJson(text);
-      setRace(restored);
-      setTab('RACE');
-      showBanner('ok', `Save carregado: ${restored.track.name} (Turno ${restored.turn}).`);
+      const restored = await controller.importSaveJson(text);
+      if (restored.kind === 'CHAMPIONSHIP') {
+        setChampionship(restored.championship);
+        if (restored.championship.activeRace) {
+          setRace(restored.championship.activeRace);
+        }
+        setTab('CHAMPIONSHIP');
+        showBanner(
+          'ok',
+          `Campeonato carregado: ${restored.championship.name} (Etapa ${restored.championship.currentStageIndex + 1}).`,
+        );
+      } else {
+        setChampionship(null);
+        setRace(restored.race);
+        setTab('RACE');
+        showBanner(
+          'ok',
+          `Etapa carregada: ${restored.race.track.name} (Turno ${restored.race.turn}).`,
+        );
+      }
     } catch (err) {
       showBanner('error', err instanceof Error ? err.message : 'Erro ao importar arquivo JSON.');
     }
   };
+
+  const activeCatalogTotalStages = championship
+    ? (controller.getTourCatalogs().find((c) => c.id === championship.tourCatalogId)?.stages
+        .length ?? 21)
+    : null;
 
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100 flex flex-col">
@@ -99,7 +160,9 @@ export function App({ controller }: AppProps) {
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-[0.2em] text-red-400 font-bold">
-                Flamme Rouge Solo
+                {championship
+                  ? `${championship.name} · E${championship.currentStageIndex + 1}/${activeCatalogTotalStages}`
+                  : 'Flamme Rouge Solo'}
               </p>
               <h1 className="text-sm sm:text-base font-extrabold text-zinc-100 leading-tight">
                 {race ? MODE_LABELS[race.mode] : 'Carregando...'}
@@ -169,7 +232,11 @@ export function App({ controller }: AppProps) {
               <button
                 type="button"
                 onClick={handleExportJson}
-                title="Exportar status atual da corrida em arquivo JSON"
+                title={
+                  championship
+                    ? 'Exportar todo o Campeonato (GC, etapas concluídas e corrida atual) em JSON'
+                    : 'Exportar status atual da corrida em arquivo JSON'
+                }
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/50 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -179,7 +246,7 @@ export function App({ controller }: AppProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                title="Importar status salvo de um arquivo JSON"
+                title="Importar Campeonato ou Etapa de um arquivo JSON"
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-700/60 bg-amber-950/40 hover:bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-200 transition"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -199,12 +266,12 @@ export function App({ controller }: AppProps) {
       </header>
 
       {/* Navegação por Abas */}
-      <nav className="border-b border-zinc-800 bg-zinc-900/60 px-3.5">
+      <nav className="border-b border-zinc-800 bg-zinc-900/60 px-3.5 overflow-x-auto">
         <div className="mx-auto max-w-5xl flex gap-1.5 py-2">
           <button
             type="button"
             onClick={() => setTab('RACE')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
               tab === 'RACE'
                 ? 'bg-red-600 text-white'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
@@ -216,8 +283,26 @@ export function App({ controller }: AppProps) {
 
           <button
             type="button"
+            onClick={() => setTab('CHAMPIONSHIP')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
+              tab === 'CHAMPIONSHIP'
+                ? 'bg-amber-500 text-zinc-950'
+                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            Campeonato (GC)
+            {championship && activeCatalogTotalStages && (
+              <span className="rounded bg-black/25 px-1.5 py-0.5 text-[10px] font-mono">
+                E{championship.currentStageIndex + 1}/{activeCatalogTotalStages}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTab('STANDINGS')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
               tab === 'STANDINGS'
                 ? 'bg-red-600 text-white'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
@@ -230,14 +315,14 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             onClick={() => setTab('SETUP')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
               tab === 'SETUP'
                 ? 'bg-red-600 text-white'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
             }`}
           >
             <Settings2 className="h-3.5 w-3.5" />
-            Nova Etapa / Modo
+            Etapas &amp; Tours
           </button>
         </div>
       </nav>
@@ -259,14 +344,38 @@ export function App({ controller }: AppProps) {
           <p className="text-sm text-zinc-400">Carregando corrida...</p>
         ) : (
           <>
-            <TrackStripSvg race={race} />
+            {tab !== 'CHAMPIONSHIP' && <TrackStripSvg race={race} />}
 
             {tab === 'RACE' && (
-              <TurnPlayTab controller={controller} race={race} onRaceUpdated={setRace} />
+              <TurnPlayTab
+                controller={controller}
+                race={race}
+                championship={championship}
+                onRaceUpdated={handleRaceChange}
+                onCompleteChampionshipStage={() => void handleCompleteChampionshipStage()}
+              />
+            )}
+
+            {tab === 'CHAMPIONSHIP' && (
+              <ChampionshipTab
+                controller={controller}
+                championship={championship}
+                onChampionshipChanged={(next) => {
+                  setChampionship(next);
+                  if (next?.activeRace) {
+                    setRace(next.activeRace);
+                  }
+                }}
+                onGoToRaceTab={() => setTab('RACE')}
+              />
             )}
 
             {tab === 'STANDINGS' && (
-              <BotsAndStandingsTab controller={controller} race={race} onRaceUpdated={setRace} />
+              <BotsAndStandingsTab
+                controller={controller}
+                race={race}
+                onRaceUpdated={handleRaceChange}
+              />
             )}
 
             {tab === 'SETUP' && (
@@ -274,8 +383,18 @@ export function App({ controller }: AppProps) {
                 controller={controller}
                 race={race}
                 onRaceUpdated={(next) => {
+                  setChampionship(null);
+                  void controller.exitChampionship();
                   setRace(next);
                   setTab('RACE');
+                }}
+                onStartChampionship={(created) => {
+                  setChampionship(created);
+                  if (created.activeRace) {
+                    setRace(created.activeRace);
+                  }
+                  setTab('RACE');
+                  showBanner('ok', `Campeonato iniciado: ${created.name} (Etapa 1)!`);
                 }}
               />
             )}

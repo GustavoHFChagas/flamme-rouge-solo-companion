@@ -145,7 +145,7 @@ describe('bot_ai & movement_engine (OSK Solo + Grand Tour Oficial)', () => {
 
   it('resolve turno OSK completo com Gruppetto, Slipstreaming, Exhaustion, Super Combativo e Undo', () => {
     const rng = createTestRng(77);
-    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf25-01')!;
+    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf-2025-s01')!;
     const initial = createStageRace({
       id: 'race-test',
       blueprint: stage1,
@@ -190,7 +190,7 @@ describe('bot_ai & movement_engine (OSK Solo + Grand Tour Oficial)', () => {
 
   it('separa fase de Movimentação e fase de Vácuo (Slipstreaming), permite grid customizado e troca de cores', () => {
     const rng = createTestRng(21);
-    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf25-01')!;
+    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf-2025-s01')!;
     const initial = createStageRace({
       id: 'split-test',
       blueprint: stage1,
@@ -292,7 +292,7 @@ describe('bot_ai & movement_engine (OSK Solo + Grand Tour Oficial)', () => {
 
   it('Modo Grand Tour Oficial cria 2 humanos + Peloton Team (deck compartilhado) + Muscle Team e aplica Attack! 2/9', () => {
     const rng = createTestRng(55);
-    const baseStage = STAGE_PRESETS.find((s) => s.id === 'base-avenue')!;
+    const baseStage = STAGE_PRESETS.find((s) => s.id === 'official-classic-s01')!;
     const race = createStageRace({
       id: 'official-test',
       blueprint: baseStage,

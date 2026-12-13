@@ -6,6 +6,7 @@ import { createStageController } from './stage_controller';
 function createMemoryStorage(): StoragePort {
   const campaigns = new Map<string, unknown>();
   const races = new Map<string, unknown>();
+  const championships = new Map<string, unknown>();
   return {
     async saveCampaign(c) {
       campaigns.set(c.id, c);
@@ -18,6 +19,15 @@ function createMemoryStorage(): StoragePort {
     },
     async loadRace(id) {
       return races.get(id);
+    },
+    async saveChampionship(ch) {
+      championships.set(ch.id, ch);
+    },
+    async loadChampionship(id) {
+      return championships.get(id);
+    },
+    async deleteChampionship(id) {
+      championships.delete(id);
     },
   };
 }
@@ -55,5 +65,32 @@ describe('stage_controller (Restart + Export/Import JSON)', () => {
     await expect(controller.importRaceJson('{"schemaVersion":99}')).rejects.toThrowError(
       /save válido/,
     );
+  });
+
+  it('inicia Campeonato TdF 2025, exporta/reimporta JSON do campeonato e avança etapa', async () => {
+    const controller = createStageController(createMemoryStorage(), createSeededRng(7));
+    const champ = await controller.startChampionship({
+      tourCatalogId: 'tdf-2025',
+      config: {
+        mode: 'OSK_SOLO',
+        useMuscleBots: false,
+        useSpecialists: true,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 0,
+      },
+    });
+
+    expect(champ.currentStageIndex).toBe(0);
+    expect(champ.activeRace?.stageId).toBe('tdf-2025-s01');
+
+    const { filename, content } = controller.exportChampionshipJson(champ);
+    expect(filename).toBe('flamme-rouge-campeonato-tdf-2025-e1.json');
+
+    const imported = await controller.importSaveJson(content);
+    expect(imported.kind).toBe('CHAMPIONSHIP');
+    if (imported.kind === 'CHAMPIONSHIP') {
+      expect(imported.championship.tourCatalogId).toBe('tdf-2025');
+      expect(imported.championship.standings).toHaveLength(9);
+    }
   });
 });

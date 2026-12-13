@@ -52,6 +52,7 @@ export interface StageBlueprint {
   readonly isTimeTrial?: boolean;
   readonly ittDeckFraction?: 'ONE_THIRD' | 'TWO_THIRDS';
   readonly isLongRace?: boolean;
+  readonly restDayAfter?: boolean;
   readonly baseWeatherHint?: WeatherCondition;
   readonly checkpoints: readonly CheckpointSpec[];
   readonly notes?: string;

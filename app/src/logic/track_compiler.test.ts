@@ -19,7 +19,7 @@ describe('track_compiler & tile_catalog', () => {
   });
 
   it('compila TdF 2025 Etapa 1 com estatísticas exatas do PDF oficial', () => {
-    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf25-01')!;
+    const stage1 = STAGE_PRESETS.find((s) => s.id === 'tdf-2025-s01')!;
     const track = compileTrack(stage1);
 
     expect(track.stats).toEqual({
@@ -36,7 +36,7 @@ describe('track_compiler & tile_catalog', () => {
   });
 
   it('compila TdF 2025 Etapa 14 (Pirineus) com 24 subidas e 8 descidas', () => {
-    const stage14 = STAGE_PRESETS.find((s) => s.id === 'tdf25-14')!;
+    const stage14 = STAGE_PRESETS.find((s) => s.id === 'tdf-2025-s14')!;
     const track = compileTrack(stage14);
 
     expect(track.stats.totalRaceSquares).toBe(70);
@@ -46,7 +46,7 @@ describe('track_compiler & tile_catalog', () => {
   });
 
   it('compila Giro 2026 Etapa 2 como Hilly (11 subidas) e detecta todas as curvas 90° de Storm', () => {
-    const giro2 = STAGE_PRESETS.find((s) => s.id === 'giro26-02')!;
+    const giro2 = STAGE_PRESETS.find((s) => s.id === 'giro-2026-s02')!;
     const track = compileTrack(giro2);
 
     expect(track.stats.ascent).toBe(11);

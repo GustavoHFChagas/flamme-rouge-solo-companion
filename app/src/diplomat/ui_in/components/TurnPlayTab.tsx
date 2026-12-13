@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Flame,
   Play,
@@ -16,12 +17,15 @@ import {
 } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { PlayerCardInput, RiderState, StageRaceState } from '../../../models/race';
+import type { TourChampionship } from '../../../models/tour';
 import { StartGridEditor } from './StartGridEditor';
 
 interface TurnPlayTabProps {
   readonly controller: StageController;
   readonly race: StageRaceState;
+  readonly championship: TourChampionship | null;
   readonly onRaceUpdated: (next: StageRaceState) => void;
+  readonly onCompleteChampionshipStage: () => void;
 }
 
 interface CardChoiceOption {
@@ -91,7 +95,13 @@ const PRIORITY_STYLE: Readonly<Record<1 | 2 | 3 | 4, string>> = {
   4: 'border-red-500/60 bg-red-950/50 text-red-200',
 };
 
-export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProps) {
+export function TurnPlayTab({
+  controller,
+  race,
+  championship,
+  onRaceUpdated,
+  onCompleteChampionshipStage,
+}: TurnPlayTabProps) {
   const humanRiders = useMemo(() => race.riders.filter((r) => r.isHuman), [race.riders]);
   const activeHumanRiders = useMemo(() => humanRiders.filter((r) => !r.finished), [humanRiders]);
 
@@ -255,17 +265,36 @@ export function TurnPlayTab({ controller, race, onRaceUpdated }: TurnPlayTabProp
         </section>
       )}
 
-      {/* ETAPA FINALIZADA */}
-      {race.phase === 'FINISHED' && (
-        <section className="rounded-2xl border border-emerald-600/50 bg-emerald-950/30 p-4 flex items-center gap-3">
-          <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
-          <div>
-            <h2 className="text-sm font-bold text-emerald-100">Etapa Concluída!</h2>
-            <p className="text-xs text-emerald-200/80">
-              Todos os ciclistas cruzaram a linha de chegada em {race.turn} turnos. Confira o pódio,
-              Sprint, KOM e Super Combativo na aba <strong>Bots &amp; Placar</strong>.
-            </p>
+      {/* ETAPA FINALIZADA (ou encerrar etapa no Campeonato após alguém cruzar a meta) */}
+      {(race.phase === 'FINISHED' ||
+        (championship && race.riders.some((r) => !r.isGruppetto && r.finished))) && (
+        <section className="rounded-2xl border border-emerald-600/60 bg-emerald-950/35 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
+            <div>
+              <h2 className="text-sm font-bold text-emerald-100">
+                {race.phase === 'FINISHED'
+                  ? 'Etapa Concluída!'
+                  : 'Primeiros ciclistas cruzaram a meta'}
+              </h2>
+              <p className="text-xs text-emerald-200/80">
+                {race.phase === 'FINISHED'
+                  ? `Todos os ciclistas cruzaram a linha de chegada em ${race.turn} turnos.`
+                  : 'Continue jogando os turnos finais até todos cruzarem, ou feche a etapa agora para contabilizar a GC.'}
+              </p>
+            </div>
           </div>
+
+          {championship && (
+            <button
+              type="button"
+              onClick={onCompleteChampionshipStage}
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-zinc-950 shadow transition"
+            >
+              Fechar Etapa {championship.currentStageIndex + 1}, Somar GC &amp; Próxima Etapa
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
         </section>
       )}
 

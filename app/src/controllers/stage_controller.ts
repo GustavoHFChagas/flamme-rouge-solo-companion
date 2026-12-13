@@ -1,4 +1,10 @@
 import {
+  championshipModelToWire,
+  championshipWireToModel,
+  parseChampionshipFromJson,
+  serializeChampionshipToJson,
+} from '../adapters/championship_adapter';
+import {
   parseRaceFromJson,
   raceModelToWire,
   raceWireToModel,
@@ -7,6 +13,7 @@ import {
 import type { RngPort } from '../diplomat/rng_out';
 import type { StoragePort } from '../diplomat/storage_out';
 import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
+import { completeStageAndAdvance, createTourChampionship } from '../logic/championship_engine';
 import {
   moveRiderManually,
   resolveMovementPhase,
@@ -20,6 +27,7 @@ import {
   placeRiderOnStartGrid,
   updateRiderColor,
 } from '../logic/stage_setup';
+import { findStageInCatalogs, findTourCatalog, TOUR_CATALOGS } from '../logic/tour_catalogs';
 import { buildCustomStageBlueprint } from '../logic/track_compiler';
 import {
   dealMeteoTokens,
@@ -27,10 +35,17 @@ import {
   resolveNextOskWeather,
 } from '../logic/weather_and_stage';
 import type { PlayerCardInput, StageRaceState } from '../models/race';
-import type { GameMode, WeatherCondition } from '../models/tour';
+import type {
+  GameMode,
+  TourCampaignConfig,
+  TourCatalog,
+  TourChampionship,
+  WeatherCondition,
+} from '../models/tour';
 import type { StageBlueprint } from '../models/track';
 
 const ACTIVE_RACE_ID = 'active-stage-race';
+const ACTIVE_CHAMPIONSHIP_ID = 'active-championship';
 
 export interface StartStageParams {
   readonly mode: GameMode;
@@ -50,14 +65,37 @@ export interface StartCustomStageParams {
   readonly muscleTeamCount?: 1 | 2;
 }
 
+export interface StartChampionshipParams {
+  readonly tourCatalogId: string;
+  readonly config: TourCampaignConfig;
+}
+
+export type ImportedSaveResult =
+  | { readonly kind: 'CHAMPIONSHIP'; readonly championship: TourChampionship }
+  | { readonly kind: 'SINGLE_RACE'; readonly race: StageRaceState };
+
 export interface StageController {
+  getTourCatalogs(): readonly TourCatalog[];
   getStagePresets(): readonly StageBlueprint[];
   loadOrCreateRace(): Promise<StageRaceState>;
+  loadActiveChampionship(): Promise<TourChampionship | null>;
+  startChampionship(params: StartChampionshipParams): Promise<TourChampionship>;
+  syncChampionshipRace(
+    championship: TourChampionship,
+    updatedRace: StageRaceState,
+  ): Promise<TourChampionship>;
+  completeChampionshipStage(championship: TourChampionship): Promise<TourChampionship>;
+  exitChampionship(): Promise<void>;
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
   restartCurrentStage(race: StageRaceState): Promise<StageRaceState>;
   exportRaceJson(race: StageRaceState): { readonly filename: string; readonly content: string };
+  exportChampionshipJson(championship: TourChampionship): {
+    readonly filename: string;
+    readonly content: string;
+  };
   importRaceJson(jsonText: string): Promise<StageRaceState>;
+  importSaveJson(jsonText: string): Promise<ImportedSaveResult>;
   rerollWeather(race: StageRaceState): Promise<StageRaceState>;
   placeOnStartGrid(
     race: StageRaceState,
@@ -88,9 +126,17 @@ export interface StageController {
 }
 
 export function createStageController(storage: StoragePort, rng: RngPort): StageController {
-  const persist = async (race: StageRaceState): Promise<StageRaceState> => {
+  const persistRace = async (race: StageRaceState): Promise<StageRaceState> => {
     await storage.saveRace(raceModelToWire(race));
     return race;
+  };
+
+  const persistChampionship = async (champ: TourChampionship): Promise<TourChampionship> => {
+    await storage.saveChampionship(championshipModelToWire(champ));
+    if (champ.activeRace) {
+      await storage.saveRace(raceModelToWire({ ...champ.activeRace, id: ACTIVE_RACE_ID }));
+    }
+    return champ;
   };
 
   const buildRaceFromBlueprint = (
@@ -118,6 +164,10 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
   };
 
   return {
+    getTourCatalogs(): readonly TourCatalog[] {
+      return TOUR_CATALOGS;
+    },
+
     getStagePresets(): readonly StageBlueprint[] {
       return STAGE_PRESETS;
     },
@@ -133,11 +183,66 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       }
       const defaultStage = STAGE_PRESETS[0]!;
       const initial = buildRaceFromBlueprint(defaultStage, 'OSK_SOLO', false, true);
-      return persist(initial);
+      return persistRace(initial);
+    },
+
+    async loadActiveChampionship(): Promise<TourChampionship | null> {
+      const raw = await storage.loadChampionship(ACTIVE_CHAMPIONSHIP_ID);
+      if (!raw) return null;
+      try {
+        return championshipWireToModel(raw);
+      } catch {
+        return null;
+      }
+    },
+
+    async startChampionship(params: StartChampionshipParams): Promise<TourChampionship> {
+      const catalog = findTourCatalog(params.tourCatalogId) ?? TOUR_CATALOGS[0]!;
+      const champ = createTourChampionship({
+        id: ACTIVE_CHAMPIONSHIP_ID,
+        catalog,
+        config: params.config,
+        nextInt: rng.nextInt,
+        roll2d6: rng.roll2d6,
+      });
+      return persistChampionship(champ);
+    },
+
+    async syncChampionshipRace(
+      championship: TourChampionship,
+      updatedRace: StageRaceState,
+    ): Promise<TourChampionship> {
+      const colorById = new Map(updatedRace.riders.map((r) => [r.id, r.colorHex]));
+      const updated: TourChampionship = {
+        ...championship,
+        currentWeather: updatedRace.weather,
+        nextWeather: updatedRace.nextWeather,
+        standings: championship.standings.map((s) => ({
+          ...s,
+          colorHex: colorById.get(s.riderId) ?? s.colorHex,
+        })),
+        activeRace: updatedRace,
+      };
+      return persistChampionship(updated);
+    },
+
+    async completeChampionshipStage(championship: TourChampionship): Promise<TourChampionship> {
+      const catalog = findTourCatalog(championship.tourCatalogId) ?? TOUR_CATALOGS[0]!;
+      const next = completeStageAndAdvance({
+        championship,
+        catalog,
+        nextInt: rng.nextInt,
+        roll2d6: rng.roll2d6,
+      });
+      return persistChampionship(next);
+    },
+
+    async exitChampionship(): Promise<void> {
+      await storage.deleteChampionship(ACTIVE_CHAMPIONSHIP_ID);
     },
 
     async startPresetStage(params: StartStageParams): Promise<StageRaceState> {
-      const blueprint = STAGE_PRESETS.find((s) => s.id === params.stageId) ?? STAGE_PRESETS[0]!;
+      const blueprint = findStageInCatalogs(params.stageId) ?? STAGE_PRESETS[0]!;
       const race = buildRaceFromBlueprint(
         blueprint,
         params.mode,
@@ -146,7 +251,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         params.muscleTeamCount,
         params.weatherOverride,
       );
-      return persist(race);
+      return persistRace(race);
     },
 
     async startCustomStage(params: StartCustomStageParams): Promise<StageRaceState> {
@@ -158,11 +263,11 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         params.useSpecialists,
         params.muscleTeamCount,
       );
-      return persist(race);
+      return persistRace(race);
     },
 
     async restartCurrentStage(race: StageRaceState): Promise<StageRaceState> {
-      const preset = STAGE_PRESETS.find((s) => s.id === race.stageId);
+      const preset = findStageInCatalogs(race.stageId);
       const blueprint: StageBlueprint = preset ?? {
         id: race.stageId,
         tourId: 'custom',
@@ -188,7 +293,6 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         muscleTeamCount,
       );
 
-      // Preserva as cores customizadas das miniaturas escolhidas pelo jogador
       const colorById = new Map(race.riders.map((r) => [r.id, r.colorHex]));
       const withPreservedColors: StageRaceState = {
         ...fresh,
@@ -198,7 +302,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         })),
       };
 
-      return persist(withPreservedColors);
+      return persistRace(withPreservedColors);
     },
 
     exportRaceJson(race: StageRaceState): { readonly filename: string; readonly content: string } {
@@ -209,13 +313,53 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       };
     },
 
+    exportChampionshipJson(championship: TourChampionship): {
+      readonly filename: string;
+      readonly content: string;
+    } {
+      const safeTour = championship.tourCatalogId.replace(/[^a-zA-Z0-9_-]/g, '-');
+      const stageNum = championship.currentStageIndex + 1;
+      return {
+        filename: `flamme-rouge-campeonato-${safeTour}-e${stageNum}.json`,
+        content: serializeChampionshipToJson(championship),
+      };
+    },
+
     async importRaceJson(jsonText: string): Promise<StageRaceState> {
       const parsed = parseRaceFromJson(jsonText);
       const normalized: StageRaceState = {
         ...parsed,
         id: ACTIVE_RACE_ID,
       };
-      return persist(normalized);
+      return persistRace(normalized);
+    },
+
+    async importSaveJson(jsonText: string): Promise<ImportedSaveResult> {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(jsonText);
+      } catch {
+        throw new Error('Arquivo JSON inválido ou malformado.');
+      }
+
+      if (
+        typeof raw === 'object' &&
+        raw !== null &&
+        'kind' in raw &&
+        (raw as { kind?: unknown }).kind === 'CHAMPIONSHIP'
+      ) {
+        const parsed = parseChampionshipFromJson(jsonText);
+        const normalized: TourChampionship = {
+          ...parsed,
+          id: ACTIVE_CHAMPIONSHIP_ID,
+        };
+        const saved = await persistChampionship(normalized);
+        return { kind: 'CHAMPIONSHIP', championship: saved };
+      }
+
+      const parsedRace = parseRaceFromJson(jsonText);
+      const savedRace = await persistRace({ ...parsedRace, id: ACTIVE_RACE_ID });
+      return { kind: 'SINGLE_RACE', race: savedRace };
     },
 
     async rerollWeather(race: StageRaceState): Promise<StageRaceState> {
@@ -227,7 +371,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         race.track.straightTileIndices,
         rng.nextInt,
       );
-      return persist({
+      return persistRace({
         ...race,
         weather,
         nextWeather,
@@ -242,12 +386,12 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       targetLane: number,
     ): Promise<StageRaceState> {
       const next = placeRiderOnStartGrid(race, riderId, targetSquareIndex, targetLane);
-      return persist(next);
+      return persistRace(next);
     },
 
     async confirmGrid(race: StageRaceState): Promise<StageRaceState> {
       const next = confirmStartingGrid(race);
-      return persist(next);
+      return persistRace(next);
     },
 
     async setRiderColor(
@@ -257,7 +401,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       applyToTeam = false,
     ): Promise<StageRaceState> {
       const next = updateRiderColor(race, riderId, colorHex, applyToTeam);
-      return persist(next);
+      return persistRace(next);
     },
 
     async runBreakaway(
@@ -275,7 +419,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         2,
         rng.nextInt,
       );
-      return persist({
+      return persistRace({
         ...race,
         phase: 'RACING',
         riders: result.updatedRiders,
@@ -284,7 +428,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
     },
 
     async skipBreakaway(race: StageRaceState): Promise<StageRaceState> {
-      return persist({
+      return persistRace({
         ...race,
         phase: 'RACING',
       });
@@ -295,12 +439,12 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       playerInputs: readonly PlayerCardInput[],
     ): Promise<StageRaceState> {
       const next = resolveMovementPhase(race, playerInputs, rng.nextInt);
-      return persist(next);
+      return persistRace(next);
     },
 
     async applySlipstreamPhase(race: StageRaceState): Promise<StageRaceState> {
       const next = resolveSlipstreamAndEndPhase(race);
-      return persist(next);
+      return persistRace(next);
     },
 
     async adjustRiderSquare(
@@ -309,12 +453,12 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       deltaSquares: number,
     ): Promise<StageRaceState> {
       const next = moveRiderManually(race, riderId, deltaSquares);
-      return persist(next);
+      return persistRace(next);
     },
 
     async undoTurn(race: StageRaceState): Promise<StageRaceState> {
       const prev = undoLastTurn(race);
-      return persist(prev);
+      return persistRace(prev);
     },
   };
 }
