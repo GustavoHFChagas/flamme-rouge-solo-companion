@@ -1,4 +1,6 @@
-import type { StageClassification, WeatherCondition } from '../models/tour';
+import type { GameMode, StageClassification, WeatherCondition } from '../models/tour';
+import type { MeteoTokenType } from '../models/track';
+import { shuffleCards, type NextIntFn } from './deck_builder';
 
 const INITIAL_WEATHER_MAP: Readonly<Record<number, WeatherCondition>> = {
   2: 'STORM',
@@ -121,4 +123,98 @@ export function classifyStageByAscentCount(ascentSquares: number): StageClassifi
     return 'HILLY';
   }
   return 'MOUNTAIN';
+}
+
+/**
+ * Distribui tokens de Météo nos tiles retos intermediários segundo o modo (OSK vs Oficial).
+ */
+export function dealMeteoTokens(
+  mode: GameMode,
+  weather: WeatherCondition,
+  straightTileIndices: readonly number[],
+  nextInt: NextIntFn,
+): Readonly<Record<number, MeteoTokenType>> {
+  if (straightTileIndices.length === 0) {
+    return {};
+  }
+
+  let pool: MeteoTokenType[];
+  let required: MeteoTokenType[] = [];
+
+  if (mode === 'OFFICIAL_GRAND_TOUR') {
+    // Regra oficial Météo: 4 especiais + 9 Fair Weather
+    pool = [
+      'CROSSWIND',
+      'TAILWIND',
+      'HEADWIND',
+      'WET',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+      'FAIR',
+    ];
+  } else {
+    switch (weather) {
+      case 'STORM':
+        required = ['WET'];
+        pool = ['CROSSWIND', 'TAILWIND', 'HEADWIND', 'FOG', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR'];
+        break;
+      case 'WIND':
+        required = ['CROSSWIND', 'TAILWIND', 'HEADWIND'];
+        pool = ['WET', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR'];
+        break;
+      case 'CLOUD':
+        pool = [
+          'CROSSWIND',
+          'TAILWIND',
+          'HEADWIND',
+          'WET',
+          'FOG',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+        ];
+        break;
+      case 'SUN':
+        pool = [
+          'CROSSWIND',
+          'TAILWIND',
+          'HEADWIND',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+          'FAIR',
+        ];
+        break;
+      case 'HEATWAVE':
+        pool = ['CROSSWIND', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR', 'FAIR'];
+        break;
+    }
+  }
+
+  const remainingSlots = Math.max(0, straightTileIndices.length - required.length);
+  const shuffledPool = shuffleCards(pool, nextInt).slice(0, remainingSlots);
+  const chosen = shuffleCards([...required, ...shuffledPool], nextInt);
+
+  const assignment: Record<number, MeteoTokenType> = {};
+  straightTileIndices.forEach((tileIdx, i) => {
+    const token = chosen[i];
+    if (token && token !== 'FAIR') {
+      assignment[tileIdx] = token;
+    }
+  });
+  return assignment;
 }
