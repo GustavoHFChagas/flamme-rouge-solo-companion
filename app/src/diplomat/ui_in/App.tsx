@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
+  BookOpen,
   Download,
   Flag,
   Layers,
@@ -15,6 +16,7 @@ import type { StageRaceState } from '../../models/race';
 import type { TourChampionship } from '../../models/tour';
 import { BotsAndStandingsTab } from './components/BotsAndStandingsTab';
 import { ChampionshipTab } from './components/ChampionshipTab';
+import { CheatSheetTab } from './components/CheatSheetTab';
 import { FlammeRougePennant, WeatherBadgeIcon } from './components/CyclingIcons';
 import { StageSetupTab } from './components/StageSetupTab';
 import { TrackStripSvg } from './components/TrackStripSvg';
@@ -24,7 +26,7 @@ interface AppProps {
   readonly controller: StageController;
 }
 
-type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'STANDINGS' | 'SETUP';
+type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'STANDINGS' | 'SETUP' | 'CHEATSHEET';
 
 export function App({ controller }: AppProps) {
   const [race, setRace] = useState<StageRaceState | null>(null);
@@ -324,6 +326,19 @@ export function App({ controller }: AppProps) {
             <Settings2 className="h-3.5 w-3.5" />
             Etapas &amp; Tours
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('CHEATSHEET')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
+              tab === 'CHEATSHEET'
+                ? 'bg-sky-600 text-white'
+                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Guia &amp; Regras
+          </button>
         </div>
       </nav>
 
@@ -344,7 +359,7 @@ export function App({ controller }: AppProps) {
           <p className="text-sm text-zinc-400">Carregando corrida...</p>
         ) : (
           <>
-            {tab !== 'CHAMPIONSHIP' && <TrackStripSvg race={race} />}
+            {tab !== 'CHAMPIONSHIP' && tab !== 'CHEATSHEET' && <TrackStripSvg race={race} />}
 
             {tab === 'RACE' && (
               <TurnPlayTab
@@ -398,6 +413,8 @@ export function App({ controller }: AppProps) {
                 }}
               />
             )}
+
+            {tab === 'CHEATSHEET' && <CheatSheetTab />}
           </>
         )}
       </main>

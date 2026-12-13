@@ -454,3 +454,57 @@ export function completeStageAndAdvance(params: {
     activeRace: preparedNextRace,
   };
 }
+
+/**
+ * Permite abrir/jogar uma etapa específica do campeonato (ex.: retomar da Etapa 5 em diante
+ * mantendo standings, cores e clima do campeonato).
+ */
+export function selectChampionshipStage(params: {
+  readonly championship: TourChampionship;
+  readonly catalog: TourCatalog;
+  readonly stageIndex: number;
+  readonly nextInt: NextIntFn;
+  readonly roll2d6: Roll2d6Fn;
+}): TourChampionship {
+  const { championship, catalog, stageIndex, nextInt, roll2d6 } = params;
+  const blueprint = catalog.stages[stageIndex];
+  if (!blueprint) {
+    return championship;
+  }
+
+  const weather =
+    blueprint.baseWeatherHint ?? championship.currentWeather ?? resolveInitialOskWeather(roll2d6());
+  const nextWeather = resolveNextOskWeather(weather, roll2d6());
+
+  const rawRace = createStageRace({
+    id: `${championship.id}-stage-${blueprint.stageNumber}`,
+    blueprint,
+    mode: championship.config.mode,
+    weather,
+    nextWeather,
+    useMuscleBots: championship.config.useMuscleBots,
+    useSpecialists: championship.config.useSpecialists,
+    muscleTeamCount: championship.config.muscleTeamCount,
+    nextInt,
+  });
+
+  const preparedRace =
+    championship.completedStages.length > 0
+      ? applyChampionshipStateToNextRace(rawRace, championship.standings)
+      : {
+          ...rawRace,
+          riders: rawRace.riders.map((r) => {
+            const st = championship.standings.find((s) => s.riderId === r.id);
+            return st ? { ...r, colorHex: st.colorHex } : r;
+          }),
+        };
+
+  return {
+    ...championship,
+    status: 'IN_PROGRESS',
+    currentStageIndex: stageIndex,
+    currentWeather: weather,
+    nextWeather,
+    activeRace: preparedRace,
+  };
+}

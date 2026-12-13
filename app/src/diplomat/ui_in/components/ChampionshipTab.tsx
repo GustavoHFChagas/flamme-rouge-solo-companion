@@ -47,6 +47,17 @@ export function ChampionshipTab({
     onChampionshipChanged(null);
   };
 
+  const handleSelectStage = async (stageIndex: number) => {
+    if (!championship) return;
+    if (championship.status === 'IN_PROGRESS' && stageIndex === championship.currentStageIndex) {
+      onGoToRaceTab();
+      return;
+    }
+    const updated = await controller.jumpToChampionshipStage(championship, stageIndex);
+    onChampionshipChanged(updated);
+    onGoToRaceTab();
+  };
+
   if (!championship) {
     const selectedCatalog = catalogs.find((c) => c.id === selectedCatalogId) ?? catalogs[0]!;
     return (
@@ -254,7 +265,7 @@ export function ChampionshipTab({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 px-3.5 py-1.5 text-xs font-bold text-white"
               >
                 <Play className="h-3.5 w-3.5" />
-                Ir para Etapa {championship.currentStageIndex + 1}
+                Jogar Etapa {championship.currentStageIndex + 1}
               </button>
             )}
             <button
@@ -264,6 +275,32 @@ export function ChampionshipTab({
             >
               Encerrar / Trocar Campeonato
             </button>
+          </div>
+        </div>
+
+        {/* Barra de Progresso Sequencial do Campeonato */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>
+              Progresso sequencial: <strong className="text-zinc-200">{championship.completedStages.length}</strong> de{' '}
+              <strong className="text-zinc-200">{catalog.stages.length}</strong> etapas
+            </span>
+            {championship.status === 'IN_PROGRESS' && (
+              <span className="text-amber-300 font-semibold">
+                Em andamento: E{championship.currentStageIndex + 1}
+                {catalog.stages[championship.currentStageIndex + 1]
+                  ? ` → Próxima: E${championship.currentStageIndex + 2}`
+                  : ' (Última etapa!)'}
+              </span>
+            )}
+          </div>
+          <div className="h-2 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all"
+              style={{
+                width: `${Math.min(100, Math.round((championship.completedStages.length / Math.max(1, catalog.stages.length)) * 100))}%`,
+              }}
+            />
           </div>
         </div>
 
@@ -461,6 +498,24 @@ export function ChampionshipTab({
                     {formatStageDelta(completed.results[0]?.stageTimeSeconds ?? 0)})
                   </p>
                 )}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectStage(idx)}
+                    className={`w-full inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                      isCurrent
+                        ? 'bg-red-600 hover:bg-red-500 text-white'
+                        : 'border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300'
+                    }`}
+                  >
+                    <Play className="h-2.5 w-2.5" />
+                    {isCurrent
+                      ? 'Jogar Etapa Atual'
+                      : completed
+                        ? `Rejogar E${st.stageNumber}`
+                        : `Ir para E${st.stageNumber}`}
+                  </button>
+                </div>
               </div>
             );
           })}

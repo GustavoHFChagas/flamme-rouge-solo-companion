@@ -1,5 +1,6 @@
 import type { TourCatalog, WeatherCondition } from '../models/tour';
 import type { CheckpointSpec, StageBlueprint } from '../models/track';
+import { TDF_HISTORY_CATALOGS } from './tdf_history_catalogs';
 
 function cp(
   id: string,
@@ -866,6 +867,7 @@ export const TOUR_CATALOGS: readonly TourCatalog[] = [
     accentHex: '#dc2626',
     stages: VUELTA_2026_STAGES,
   },
+  ...TDF_HISTORY_CATALOGS,
   {
     id: 'official-classic',
     name: 'Grand Tour Oficial (6 Etapas Base)',

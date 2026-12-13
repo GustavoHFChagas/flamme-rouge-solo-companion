@@ -13,7 +13,11 @@ import {
 import type { RngPort } from '../diplomat/rng_out';
 import type { StoragePort } from '../diplomat/storage_out';
 import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
-import { completeStageAndAdvance, createTourChampionship } from '../logic/championship_engine';
+import {
+  completeStageAndAdvance,
+  createTourChampionship,
+  selectChampionshipStage,
+} from '../logic/championship_engine';
 import {
   moveRiderManually,
   resolveMovementPhase,
@@ -85,6 +89,10 @@ export interface StageController {
     updatedRace: StageRaceState,
   ): Promise<TourChampionship>;
   completeChampionshipStage(championship: TourChampionship): Promise<TourChampionship>;
+  jumpToChampionshipStage(
+    championship: TourChampionship,
+    stageIndex: number,
+  ): Promise<TourChampionship>;
   exitChampionship(): Promise<void>;
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
@@ -231,6 +239,21 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       const next = completeStageAndAdvance({
         championship,
         catalog,
+        nextInt: rng.nextInt,
+        roll2d6: rng.roll2d6,
+      });
+      return persistChampionship(next);
+    },
+
+    async jumpToChampionshipStage(
+      championship: TourChampionship,
+      stageIndex: number,
+    ): Promise<TourChampionship> {
+      const catalog = findTourCatalog(championship.tourCatalogId) ?? TOUR_CATALOGS[0]!;
+      const next = selectChampionshipStage({
+        championship,
+        catalog,
+        stageIndex,
         nextInt: rng.nextInt,
         roll2d6: rng.roll2d6,
       });

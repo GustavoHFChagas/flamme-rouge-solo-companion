@@ -4,6 +4,7 @@ import {
   completeStageAndAdvance,
   computeStageSummary,
   createTourChampionship,
+  selectChampionshipStage,
   sortStandingsByCombative,
   sortStandingsByGc,
 } from './championship_engine';
@@ -214,5 +215,40 @@ describe('championship_engine (Modo Campeonato / Grand Tour)', () => {
     expect(doneChamp.completedStages).toHaveLength(2);
     const finalLeader = sortStandingsByGc(doneChamp.standings)[0]!;
     expect(finalLeader.tourPoints).toBeGreaterThanOrEqual(6); // 3 (E1) + 3 (GC final)
+  });
+
+  it('permite selecionar/pular para qualquer etapa do campeonato preservando cores e classificação', () => {
+    const rng = createRng(31);
+    const catalog = makeMiniCatalog();
+    const champ = createTourChampionship({
+      id: 'champ-jump',
+      catalog,
+      config: {
+        mode: 'OSK_SOLO',
+        useMuscleBots: false,
+        useSpecialists: false,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 0,
+      },
+      ...rng,
+    });
+
+    const withColor: typeof champ = {
+      ...champ,
+      standings: champ.standings.map((s) =>
+        s.riderId === 'player-spr' ? { ...s, colorHex: '#22c55e' } : s,
+      ),
+    };
+
+    const jumped = selectChampionshipStage({
+      championship: withColor,
+      catalog,
+      stageIndex: 1,
+      ...rng,
+    });
+
+    expect(jumped.currentStageIndex).toBe(1);
+    expect(jumped.activeRace?.stageId).toBe('mini-2');
+    expect(jumped.activeRace?.riders.find((r) => r.id === 'player-spr')?.colorHex).toBe('#22c55e');
   });
 });
