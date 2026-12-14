@@ -27,8 +27,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: [
-        'icon.svg',
-        'icon-maskable.svg',
+        'favicon-64x64.png',
         'apple-touch-icon-180x180.png',
         'hero-banner.webp',
       ],
@@ -71,12 +70,6 @@ export default defineConfig({
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
-          },
-          {
-            src: 'icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any',
           },
         ],
       },

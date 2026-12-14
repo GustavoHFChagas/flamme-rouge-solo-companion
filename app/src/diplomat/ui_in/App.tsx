@@ -20,7 +20,7 @@ import type { TourChampionship } from '../../models/tour';
 import { BotsAndStandingsTab } from './components/BotsAndStandingsTab';
 import { ChampionshipTab } from './components/ChampionshipTab';
 import { CheatSheetTab } from './components/CheatSheetTab';
-import { FlammeRougePennant, WeatherBadgeIcon } from './components/CyclingIcons';
+import { WeatherBadgeIcon } from './components/CyclingIcons';
 import { StageSetupTab } from './components/StageSetupTab';
 import { TrackStripSvg } from './components/TrackStripSvg';
 import { TurnPlayTab } from './components/TurnPlayTab';
@@ -228,9 +228,11 @@ export function App({ controller }: AppProps) {
         >
           <div className="mx-auto max-w-5xl px-3.5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#9b1b1b] border-2 border-[#fdf6e4]/80 text-[#fdf6e4] shadow-md">
-                <FlammeRougePennant className="h-6 w-6" />
-              </div>
+              <img
+                src="./pwa-192x192.png"
+                alt="Flamme Rouge"
+                className="h-12 w-12 shrink-0 rounded-xl border-2 border-[#fdf6e4]/85 shadow-md object-cover"
+              />
               <div>
                 <h1 className="fr-masthead-title text-2xl sm:text-3xl leading-none tracking-wider">
                   FLAMME ROUGE
