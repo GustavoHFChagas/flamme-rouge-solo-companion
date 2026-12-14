@@ -7,7 +7,7 @@ import {
 } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { StageRaceState } from '../../../models/race';
-import { JerseyIcon } from './CyclingIcons';
+import { JerseyIcon, RiderSilhouetteIcon } from './CyclingIcons';
 
 interface BotsAndStandingsTabProps {
   readonly controller: StageController;
@@ -90,18 +90,20 @@ export function BotsAndStandingsTab({
       </section>
 
       {/* Tabela ao Vivo de Posições + Baralhos + Ajuste Manual */}
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/85 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <section className="fr-panel rounded-2xl overflow-hidden">
+        <div className="fr-ribbon px-4 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-red-400" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+            <Layers className="h-4 w-4 text-amber-300" />
+            <h2 className="text-xs font-bold">
               Ordem na Pista, Baralhos dos Bots &amp; Sincronia Manual
             </h2>
           </div>
-          <span className="text-[11px] text-zinc-500">Use −/+ para ajustar casa se precisar</span>
+          <span className="text-[11px] text-[#fde68a] normal-case tracking-normal font-sans">
+            Use −/+ para ajustar casa se precisar
+          </span>
         </div>
 
-        <div className="space-y-2">
+        <div className="p-3.5 space-y-2">
           {orderedRiders.map((r, pos) => {
             const racePos = r.squareIndex - race.track.startLineIndex + 1;
             const remaining = r.deck?.drawPile.length ?? 0;
@@ -111,18 +113,24 @@ export function BotsAndStandingsTab({
             return (
               <div
                 key={r.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 space-y-2"
+                className="fr-panel-alt rounded-xl p-3 space-y-2 border-l-4"
+                style={{ borderLeftColor: r.colorHex }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 text-center text-xs font-mono text-zinc-500">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 text-center text-xs font-mono fr-text-muted font-bold">
                       {pos + 1}º
                     </span>
+                    <RiderSilhouetteIcon
+                      riderClass={r.profile}
+                      accentHex={r.colorHex}
+                      className="h-6 w-7 shrink-0"
+                    />
                     <span
                       style={{ backgroundColor: r.colorHex }}
-                      className={`rounded-md px-2 py-0.5 text-xs font-extrabold border border-zinc-500/40 shrink-0 ${
-                        lightText ? 'text-white' : 'text-zinc-950'
-                      }`}
+                      className={`fr-font-display px-2 py-0.5 text-xs font-bold border border-black/40 shrink-0 ${
+                        r.profile === 'SPRINTEUR' ? 'rounded-[3px]' : 'rounded-full'
+                      } ${lightText ? 'text-white' : 'text-zinc-950'}`}
                     >
                       {r.shortCode}
                     </span>

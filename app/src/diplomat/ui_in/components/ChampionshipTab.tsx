@@ -4,7 +4,14 @@ import { formatGcGap, formatStageDelta } from '../../../adapters/championship_ad
 import { isLightRiderColor, MODE_LABELS, WEATHER_LABELS } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { GameMode, TourChampionship } from '../../../models/tour';
-import { JerseyIcon } from './CyclingIcons';
+import { JerseyIcon, LanterneRougeIcon, RiderSilhouetteIcon } from './CyclingIcons';
+
+function tourJerseyVariant(tourId: string): 'YELLOW' | 'PINK' | 'RED' | 'GREEN' {
+  if (tourId.startsWith('giro')) return 'PINK';
+  if (tourId.startsWith('vuelta')) return 'RED';
+  if (tourId.startsWith('official')) return 'GREEN';
+  return 'YELLOW';
+}
 
 interface ChampionshipTabProps {
   readonly controller: StageController;
@@ -62,50 +69,58 @@ export function ChampionshipTab({
     const selectedCatalog = catalogs.find((c) => c.id === selectedCatalogId) ?? catalogs[0]!;
     return (
       <div className="space-y-4">
-        <section className="rounded-2xl border border-amber-500/40 bg-zinc-900/85 p-4 space-y-4">
-          <div className="flex items-center gap-2.5 text-amber-300">
-            <Trophy className="h-5 w-5" />
-            <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider">
-                Iniciar Modo Campeonato (Grand Tour Completo)
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Complete todas as etapas em sequência com Classificação Geral (GC em tempo),
-                Camisas (Amarela, Verde, Bolinhas, Super Combativo), Tour Points, Rest Days,
-                acúmulo de Exhaustion e Météo 2d6 entre etapas.
-              </p>
-            </div>
+        <section className="fr-panel rounded-2xl overflow-hidden">
+          <div className="fr-ribbon px-4 py-2 flex items-center gap-2">
+            <Trophy className="h-4 w-4 text-amber-300" />
+            <h2 className="text-sm font-bold">
+              Iniciar Modo Campeonato — Grand Tour Roadbook
+            </h2>
           </div>
 
-          {/* Escolha do Campeonato */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {catalogs.map((cat) => {
-              const active = cat.id === selectedCatalogId;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCatalogId(cat.id)}
-                  className={`rounded-xl border p-3.5 text-left transition space-y-1 ${
-                    active
-                      ? 'border-amber-400 bg-zinc-800/90 text-zinc-100'
-                      : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold">{cat.name}</span>
-                    <span
-                      style={{ borderColor: cat.accentHex, color: cat.accentHex }}
-                      className="rounded-full border px-2 py-0.5 text-[10px] font-bold"
-                    >
-                      {cat.stages.length} etapas
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400 leading-snug">{cat.description}</p>
-                </button>
-              );
-            })}
-          </div>
+          <div className="p-4 space-y-4">
+            <p className="text-xs fr-text-secondary">
+              Complete todas as etapas em sequência com Classificação Geral (GC em tempo), 4
+              Camisas Oficiais, Lanterne Rouge, Tour Points, Rest Days, Exhaustion e Météo 2d6.
+            </p>
+
+            {/* Escolha do Campeonato estilo Cartazes de Grand Tour */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {catalogs.map((cat) => {
+                const active = cat.id === selectedCatalogId;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCatalogId(cat.id)}
+                    style={{ borderLeftColor: cat.accentHex }}
+                    className={`rounded-xl border-2 border-l-[6px] p-3 text-left transition space-y-1.5 ${
+                      active
+                        ? 'fr-panel ring-2 ring-amber-500/70 border-[#9b1b1b]'
+                        : 'fr-panel-alt hover:border-[#9b1b1b]/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <JerseyIcon
+                          variant={tourJerseyVariant(cat.id)}
+                          className="h-6 w-6 shrink-0"
+                        />
+                        <span className="fr-font-display text-sm font-bold tracking-wide fr-text-ink truncate">
+                          {cat.name}
+                        </span>
+                      </div>
+                      <span
+                        style={{ borderColor: cat.accentHex }}
+                        className="rounded-full border fr-inset px-2 py-0.5 text-[10px] font-bold shrink-0"
+                      >
+                        {cat.stages.length} etapas
+                      </span>
+                    </div>
+                    <p className="text-[11px] fr-text-muted leading-snug">{cat.description}</p>
+                  </button>
+                );
+              })}
+            </div>
 
           {/* Modo de Jogo do Campeonato */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -211,11 +226,12 @@ export function ChampionshipTab({
           <button
             type="button"
             onClick={() => void handleStartChampionship()}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-zinc-950 shadow transition"
+            className="fr-font-display fr-btn-gold w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold uppercase tracking-wide transition"
           >
             <Play className="h-4 w-4" />
             Iniciar {selectedCatalog.name} ({selectedCatalog.stages.length} Etapas)
           </button>
+          </div>
         </section>
       </div>
     );
@@ -239,6 +255,7 @@ export function ChampionshipTab({
         b.combativeTotalTokens - a.combativeTotalTokens,
     )[0];
   const gcLeader = gcSorted[0];
+  const lanterneRouge = gcSorted.length > 1 ? gcSorted[gcSorted.length - 1] : undefined;
 
   return (
     <div className="space-y-4">
@@ -391,11 +408,16 @@ export function ChampionshipTab({
                     <td className="py-2 pr-2 font-mono text-zinc-500">{idx + 1}º</td>
                     <td className="py-2 pr-2">
                       <div className="flex items-center gap-2">
+                        <RiderSilhouetteIcon
+                          riderClass={st.profile}
+                          accentHex={st.colorHex}
+                          className="h-5 w-6 shrink-0"
+                        />
                         <span
                           style={{ backgroundColor: st.colorHex }}
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-black border border-zinc-500/40 ${
-                            lightText ? 'text-white' : 'text-zinc-950'
-                          }`}
+                          className={`fr-font-display px-1.5 py-0.5 text-[10px] font-bold border border-black/40 ${
+                            st.profile === 'SPRINTEUR' ? 'rounded-[3px]' : 'rounded-full'
+                          } ${lightText ? 'text-white' : 'text-zinc-950'}`}
                         >
                           {st.shortCode}
                         </span>
@@ -403,6 +425,15 @@ export function ChampionshipTab({
                         {st.stageWins > 0 && (
                           <span className="rounded bg-amber-500/20 px-1 text-[10px] text-amber-300 font-mono">
                             {st.stageWins}W
+                          </span>
+                        )}
+                        {lanterneRouge && lanterneRouge.riderId === st.riderId && championship.completedStages.length > 0 && (
+                          <span
+                            title="Lanterne Rouge (último da Classificação Geral)"
+                            className="inline-flex items-center gap-0.5 rounded bg-red-700/20 px-1 py-0.5 text-[9px] font-bold text-red-400"
+                          >
+                            <LanterneRougeIcon className="h-3.5 w-3.5" />
+                            Lanterne
                           </span>
                         )}
                       </div>

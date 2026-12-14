@@ -25,14 +25,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'hero-banner.webp'],
       manifest: {
         name: 'Flamme Rouge — Grand Tour & OSK Solo',
         short_name: 'Flamme Rouge',
         description:
           'Assistente offline para jogar solo Flamme Rouge: modos OSK Solo e Grand Tour Oficial.',
-        theme_color: '#18181b',
-        background_color: '#09090b',
+        theme_color: '#9b1b1b',
+        background_color: '#f2eadb',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: basePath,
@@ -47,7 +47,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,json,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,json,woff2}'],
       },
     }),
   ],

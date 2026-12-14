@@ -1,5 +1,43 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, CloudRain, Compass, Flame, Mountain, Search, Shield, Trophy, Wind } from 'lucide-react';
+import {
+  ExhaustionIcon,
+  FlammeRougePennant,
+  JerseyIcon,
+  MeteoTokenIcon,
+  RiderSilhouetteIcon,
+  SlipstreamIcon,
+  TerrainBadgeIcon,
+  WeatherBadgeIcon,
+} from './CyclingIcons';
+
+function renderRuleItemIcon(term: string): ReactNode {
+  const t = term.toLowerCase();
+  if (t.startsWith('ascent')) return <TerrainBadgeIcon terrain="ASCENT" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('descent')) return <TerrainBadgeIcon terrain="DESCENT" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('supply')) return <TerrainBadgeIcon terrain="SUPPLY" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('cobblestones')) return <TerrainBadgeIcon terrain="COBBLESTONES" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('roundabout')) return <TerrainBadgeIcon terrain="ROUNDABOUT" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('finish')) return <FlammeRougePennant className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('headwind')) return <MeteoTokenIcon token="HEADWIND" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('tailwind')) return <MeteoTokenIcon token="TAILWIND" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('crosswind')) return <MeteoTokenIcon token="CROSSWIND" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('wet') || t.startsWith('crashes')) return <MeteoTokenIcon token="WET" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('fog')) return <MeteoTokenIcon token="FOG" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('storm')) return <WeatherBadgeIcon weather="STORM" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('wind')) return <WeatherBadgeIcon weather="WIND" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('cloud')) return <WeatherBadgeIcon weather="CLOUD" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('sun')) return <WeatherBadgeIcon weather="SUN" className="h-5 w-5 shrink-0" />;
+  if (t.startsWith('heatwave')) return <WeatherBadgeIcon weather="HEATWAVE" className="h-5 w-5 shrink-0" />;
+  if (t.includes('slipstream') || t.includes('vácuo')) return <SlipstreamIcon className="h-5 w-5 shrink-0 text-sky-500" />;
+  if (t.includes('exhaustion')) return <ExhaustionIcon className="h-5 w-5 shrink-0" />;
+  if (t.includes('gruppetto')) return <RiderSilhouetteIcon riderClass="GRUPPETTO" className="h-5 w-6 shrink-0" />;
+  if (t.includes('peloton')) return <RiderSilhouetteIcon riderClass="PELOTON" className="h-5 w-6 shrink-0" />;
+  if (t.includes('muscle')) return <RiderSilhouetteIcon riderClass="ROULEUR" className="h-5 w-6 shrink-0" />;
+  if (t.includes('super combativo')) return <JerseyIcon variant="COMBATIVE" className="h-5 w-5 shrink-0" />;
+  if (t.includes('gc') || t.includes('tour points')) return <JerseyIcon variant="YELLOW" className="h-5 w-5 shrink-0" />;
+  return null;
+}
 
 interface CheatSheetSection {
   readonly id: string;
@@ -291,92 +329,84 @@ export function CheatSheetTab() {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/85 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-300">
-            <BookOpen className="h-5 w-5" />
-            <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider">
-                Cheat Sheet — Guia Rápido de Regras
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Consulta instantânea durante a partida: Terrenos, Météo, Quedas, Vácuo, Gruppetto,
-                Bots OSK e Grand Tour.
-              </p>
-            </div>
-          </div>
+      <section className="fr-panel rounded-2xl overflow-hidden">
+        <div className="fr-ribbon px-4 py-2 flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-amber-300" />
+          <h2 className="text-sm font-bold">Cheat Sheet — Guia Rápido Oficial de Regras</h2>
         </div>
 
-        {/* Busca + Filtros por Categoria */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar regra (ex.: headwind, wet, subida, descida, gruppetto, fog, itt)..."
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 pl-9 pr-3 py-2 text-sm text-zinc-100 outline-none focus:border-amber-500"
-            />
-          </div>
+        <div className="p-4 space-y-3">
+          <p className="text-xs fr-text-secondary">
+            Consulta instantânea com a iconografia oficial do jogo: Terrenos, Météo, Quedas,
+            Vácuo, Gruppetto, Bots OSK e Grand Tour.
+          </p>
 
-          <div className="flex flex-wrap gap-1">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
-                  selectedCategory === cat
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700'
-                }`}
-              >
-                {cat === 'ALL' ? 'Tudo' : cat}
-              </button>
-            ))}
+          {/* Busca + Filtros por Categoria */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 fr-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar regra (ex.: headwind, wet, subida, descida, gruppetto, fog, itt)..."
+                className="w-full rounded-xl fr-inset pl-9 pr-3 py-2 text-sm outline-none focus:border-[#9b1b1b]"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`fr-font-display rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition ${
+                    selectedCategory === cat ? 'fr-btn-primary' : 'fr-btn-secondary'
+                  }`}
+                >
+                  {cat === 'ALL' ? 'Tudo' : cat}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
       {filteredSections.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 text-center text-sm text-zinc-400">
+        <div className="fr-panel rounded-2xl p-6 text-center text-sm fr-text-muted">
           Nenhuma regra encontrada para &ldquo;{query}&rdquo;.
         </div>
       ) : (
         <div className="space-y-4">
           {filteredSections.map((section) => (
-            <section
-              key={section.id}
-              className={`rounded-2xl border p-4 space-y-3 ${section.accentClass}`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section key={section.id} className="fr-panel rounded-2xl overflow-hidden">
+              <div className="fr-ribbon px-4 py-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   {iconForSection(section.id)}
-                  <h3 className="text-sm font-extrabold text-zinc-100">{section.title}</h3>
+                  <h3 className="text-sm font-bold">{section.title}</h3>
                 </div>
                 {section.badge && (
-                  <span className="rounded-full border border-zinc-700 bg-zinc-950/70 px-2.5 py-0.5 text-[10px] font-bold text-zinc-300">
+                  <span className="rounded-full bg-black/25 px-2.5 py-0.5 text-[10px] font-bold text-[#fde68a]">
                     {section.badge}
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {section.items.map((item) => (
-                  <div
-                    key={item.term}
-                    className="rounded-xl border border-zinc-800/80 bg-zinc-950/80 p-3 space-y-1"
-                  >
+                  <div key={item.term} className="fr-panel-alt rounded-xl p-3 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-xs font-extrabold text-zinc-100">{item.term}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {renderRuleItemIcon(item.term)}
+                        <span className="text-xs font-extrabold fr-text-ink">{item.term}</span>
+                      </div>
                       {item.badge && (
-                        <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                        <span className="rounded-md fr-inset px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
                           {item.badge}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-300 leading-relaxed">{item.description}</p>
+                    <p className="text-xs fr-text-secondary leading-relaxed">{item.description}</p>
                   </div>
                 ))}
               </div>
