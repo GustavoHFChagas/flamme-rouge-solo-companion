@@ -7,6 +7,7 @@ import {
   Moon,
   RotateCcw,
   Settings2,
+  Smartphone,
   Sun,
   Trophy,
   Undo2,
@@ -23,6 +24,11 @@ import { FlammeRougePennant, WeatherBadgeIcon } from './components/CyclingIcons'
 import { StageSetupTab } from './components/StageSetupTab';
 import { TrackStripSvg } from './components/TrackStripSvg';
 import { TurnPlayTab } from './components/TurnPlayTab';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface AppProps {
   readonly controller: StageController;
@@ -50,6 +56,7 @@ export function App({ controller }: AppProps) {
   const [championship, setChampionship] = useState<TourChampionship | null>(null);
   const [tab, setTab] = useState<ActiveTab>('RACE');
   const [theme, setTheme] = useState<UiTheme>(loadSavedTheme);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     readonly kind: 'ok' | 'error';
@@ -59,12 +66,32 @@ export function App({ controller }: AppProps) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'journal' ? '#9b1b1b' : '#151210');
+    }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // Ignora erro de storage
     }
   }, [theme]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     void Promise.all([controller.loadActiveChampionship(), controller.loadOrCreateRace()]).then(
@@ -84,6 +111,16 @@ export function App({ controller }: AppProps) {
     window.setTimeout(() => {
       setStatusBanner((prev) => (prev?.text === text ? null : prev));
     }, 5000);
+  };
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      showBanner('ok', 'Flamme Rouge instalado como aplicativo offline!');
+    }
   };
 
   const handleRaceChange = (updated: StageRaceState) => {
@@ -208,8 +245,20 @@ export function App({ controller }: AppProps) {
               </div>
             </div>
 
-            {/* Ações Rápidas + Toggle Tema */}
+            {/* Ações Rápidas + Instalar PWA + Toggle Tema */}
             <div className="flex flex-wrap items-center gap-1.5">
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallApp()}
+                  title="Instalar Flamme Rouge como aplicativo offline no dispositivo"
+                  className="fr-btn-gold inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>Instalar App</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setTheme((prev) => (prev === 'journal' ? 'nocturne' : 'journal'))}
