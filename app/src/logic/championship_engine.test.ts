@@ -251,4 +251,52 @@ describe('championship_engine (Modo Campeonato / Grand Tour)', () => {
     expect(jumped.activeRace?.stageId).toBe('mini-2');
     expect(jumped.activeRace?.riders.find((r) => r.id === 'player-spr')?.colorHex).toBe('#22c55e');
   });
+
+  it('embaralha automaticamente as cartas de Exhaustion acumuladas no baralho do bot vencedor na etapa seguinte', () => {
+    const rng = createRng(55);
+    const catalog = makeMiniCatalog();
+    const champ = createTourChampionship({
+      id: 'champ-exh',
+      catalog,
+      config: {
+        mode: 'OSK_SOLO',
+        useMuscleBots: false,
+        useSpecialists: false,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 0,
+      },
+      ...rng,
+    });
+
+    const race1 = champ.activeRace!;
+    const fin1 = race1.track.finishLineIndex;
+
+    // Simula Bot A Sprinteur vencendo a Etapa 1 (no OSK, bot vencedor ganha +1 Exhaustion acumulada)
+    const finishedRace1 = {
+      ...race1,
+      turn: 5,
+      phase: 'FINISHED' as const,
+      riders: race1.riders.map((r, idx) => ({
+        ...r,
+        squareIndex: r.id === 'botA-spr' ? fin1 + 3 : fin1,
+        finished: true,
+        finishTurn: r.id === 'botA-spr' ? 5 : 6,
+        finishOrder: r.id === 'botA-spr' ? 1 : idx + 2,
+      })),
+    };
+
+    const stage2Champ = completeStageAndAdvance({
+      championship: { ...champ, activeRace: finishedRace1 },
+      catalog,
+      ...rng,
+    });
+
+    const botAStanding = stage2Champ.standings.find((s) => s.riderId === 'botA-spr')!;
+    expect(botAStanding.carriedExhaustion).toBe(1);
+
+    const botARiderStage2 = stage2Champ.activeRace!.riders.find((r) => r.id === 'botA-spr')!;
+    const exhInBotDeck = botARiderStage2.deck!.drawPile.filter((c) => c.isExhaustion);
+    expect(exhInBotDeck).toHaveLength(1);
+    expect(botARiderStage2.deck!.drawPile).toHaveLength(16); // 15 normais + 1 Exhaustion carregada
+  });
 });
