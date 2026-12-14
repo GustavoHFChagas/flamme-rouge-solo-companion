@@ -1,6 +1,12 @@
 import type { SpecialistId } from '../models/deck';
 import type { RiderState, StageRaceState, TurnEvent } from '../models/race';
-import type { GameMode, RiderProfile, StageClassification, WeatherCondition } from '../models/tour';
+import type {
+  GameMode,
+  GrandTourTraitId,
+  RiderProfile,
+  StageClassification,
+  WeatherCondition,
+} from '../models/tour';
 import type { MeteoTokenType, TerrainType } from '../models/track';
 import { stageRaceWireSchema, type StageRaceWire } from '../wire/race_wire';
 
@@ -109,6 +115,140 @@ export const SPECIALIST_LABELS: Readonly<Record<SpecialistId, string>> = {
   SPRINTEUR_FLAHUTE: 'Flahute',
 };
 
+export interface SpecialistDetail {
+  readonly id: SpecialistId;
+  readonly name: string;
+  readonly baseGroup: 'ROULEUR' | 'SPRINTEUR';
+  readonly swapSummary: string;
+  readonly powerHint: string;
+}
+
+export const SPECIALIST_DETAILS: readonly SpecialistDetail[] = [
+  {
+    id: 'ROULEUR_GRIMPEUR',
+    name: 'Grimpeur',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-3, -4 · +6+, +7+',
+    powerHint: 'Cartas 6+ e 7+ sobem com bônus +1 em Ascent (7/8 casas).',
+  },
+  {
+    id: 'ROULEUR_BAROUDEUR',
+    name: 'Baroudeur',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-3, -4 · +6▲, +8',
+    powerHint: '+1 no leilão de Breakaway e forte em fugas longas.',
+  },
+  {
+    id: 'ROULEUR_PUNCHEUR',
+    name: 'Puncheur',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-3, -5 · +7▲, +8',
+    powerHint: 'Aceleração explosiva em cotas curtas e finais ondulados.',
+  },
+  {
+    id: 'ROULEUR_FLANDRIEN',
+    name: 'Flandrien',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-3 · +6 (Relentless)',
+    powerHint: 'Excelente em Cobblestones (pavé) e perseguições.',
+  },
+  {
+    id: 'ROULEUR_DOMESTIQUE',
+    name: 'Domestique',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-7 · +5 (Recovery)',
+    powerHint: 'Ritmo constante para puxar o time e proteger o líder.',
+  },
+  {
+    id: 'ROULEUR_ROULEUR',
+    name: 'Super Rouleur',
+    baseGroup: 'ROULEUR',
+    swapSummary: '-3 · +8',
+    powerHint: 'Alta velocidade sustentada no plano e em ITTs.',
+  },
+  {
+    id: 'SPRINTEUR_SPRINTEUR',
+    name: 'Super Sprinteur',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-2, -3 · +10, +11',
+    powerHint: 'Cartas 10 e 11 devastadoras na chegada massiva no plano.',
+  },
+  {
+    id: 'SPRINTEUR_DESCENDEUR',
+    name: 'Descendeur',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-4 · +3[7▼]',
+    powerHint: 'Carta 3[7▼] vale mínimo 7 casas quando começa em Descida (Descent).',
+  },
+  {
+    id: 'SPRINTEUR_MOUNTAINEER',
+    name: 'Mountaineer',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-2, -9 · +6▲, +7▲',
+    powerHint: 'Sprinteur resistente que sobrevive a subidas íngremes.',
+  },
+  {
+    id: 'SPRINTEUR_POLYVALENT',
+    name: 'Polyvalent',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-2 · +6',
+    powerHint: 'Deck equilibrado entre velocidade de ponta e resistência.',
+  },
+  {
+    id: 'SPRINTEUR_SQUIRREL',
+    name: 'Squirrel',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-3 · +5 (Nimble)',
+    powerHint: 'Ágil no pelotão para escapar de bloqueios e curvas fechadas.',
+  },
+  {
+    id: 'SPRINTEUR_FLAHUTE',
+    name: 'Flahute',
+    baseGroup: 'SPRINTEUR',
+    swapSummary: '-2 · +6 (Chase)',
+    powerHint: 'Especialista em clássicas com paralelepípedos e vento.',
+  },
+];
+
+export interface GrandTourTraitDetail {
+  readonly id: GrandTourTraitId;
+  readonly name: string;
+  readonly summary: string;
+}
+
+export const GRAND_TOUR_TRAIT_DETAILS: readonly GrandTourTraitDetail[] = [
+  {
+    id: 'CLIMBER',
+    name: 'Escalador (Climber)',
+    summary: 'Em Ascent, pode usar carta 6 sem ser limitado a 5 (1× por subida / mesa).',
+  },
+  {
+    id: 'SPRINTER',
+    name: 'Velocista (Sprinter)',
+    summary: 'Na reta final (último tile), +1 de alcance em cartas 9 ou mais altas.',
+  },
+  {
+    id: 'ROULEUR_STEADY',
+    name: 'Rodador (Steady Pace)',
+    summary: 'No plano em solitário, ignora 1ª Exhaustion da etapa.',
+  },
+  {
+    id: 'DESCENDER',
+    name: 'Descedor (Daredevil)',
+    summary: 'Em Descent, velocidade mínima sobe para 6 em vez de 5.',
+  },
+  {
+    id: 'COBBLES_MASTER',
+    name: 'Rei dos Pavés (Cobbles)',
+    summary: 'Pode receber Slipstreaming mesmo entrando/saindo de Cobblestones.',
+  },
+  {
+    id: 'IRON_LUNGS',
+    name: 'Pulmão de Aço (Iron Lungs)',
+    summary: 'Entre etapas do Grand Tour, descarta +1 carta extra de Exhaustion.',
+  },
+];
+
 function mapRiderFromWire(r: StageRaceWire['riders'][number]): RiderState {
   return {
     id: r.id,
@@ -193,6 +333,7 @@ export function raceModelToWire(model: StageRaceState): StageRaceWire {
     lastTurnEvents: [...model.lastTurnEvents],
     lastSlipstreamEvents: [...model.lastSlipstreamEvents],
     checkpointAwards: [...model.checkpointAwards],
+    ...(model.refreshesApplied !== undefined ? { refreshesApplied: model.refreshesApplied } : {}),
     history: trimmedHistory.map((h) => ({
       turn: h.turn,
       phase: h.phase,
@@ -247,6 +388,7 @@ export function raceWireToModel(raw: unknown): StageRaceState {
     lastTurnEvents: parsed.lastTurnEvents.map(mapEventFromWire),
     lastSlipstreamEvents: parsed.lastSlipstreamEvents.map(mapEventFromWire),
     checkpointAwards: parsed.checkpointAwards,
+    ...(parsed.refreshesApplied !== undefined ? { refreshesApplied: parsed.refreshesApplied } : {}),
     history: parsed.history.map((h) => ({
       turn: h.turn,
       phase: h.phase,

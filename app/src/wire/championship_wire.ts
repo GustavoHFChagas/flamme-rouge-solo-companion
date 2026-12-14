@@ -54,6 +54,15 @@ export const completedStageSummaryWireSchema = z.object({
   results: z.array(stageRiderResultWireSchema),
 });
 
+export const grandTourTraitIdWireSchema = z.enum([
+  'CLIMBER',
+  'SPRINTER',
+  'ROULEUR_STEADY',
+  'DESCENDER',
+  'COBBLES_MASTER',
+  'IRON_LUNGS',
+]);
+
 export const tourChampionshipWireSchema = z.object({
   schemaVersion: z.literal(1),
   kind: z.literal('CHAMPIONSHIP'),
@@ -66,6 +75,8 @@ export const tourChampionshipWireSchema = z.object({
     useSpecialists: z.boolean(),
     muscleTeamCount: z.union([z.literal(1), z.literal(2)]),
     initialPlayerExhaustion: z.number().int().min(0).max(15),
+    playerSpecialists: z.record(z.string(), specialistIdWireSchema).optional(),
+    playerTraits: z.record(z.string(), grandTourTraitIdWireSchema).optional(),
   }),
   currentStageIndex: z.number().int().min(0),
   status: z.enum(['IN_PROGRESS', 'COMPLETED']),

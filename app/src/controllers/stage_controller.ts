@@ -15,6 +15,7 @@ import type { StoragePort } from '../diplomat/storage_out';
 import { resolveOskBreakaway, type PlayerBreakawayBid } from '../logic/breakaway_engine';
 import {
   completeStageAndAdvance,
+  computeTeamStandings,
   createTourChampionship,
   selectChampionshipStage,
 } from '../logic/championship_engine';
@@ -24,6 +25,7 @@ import {
   resolveSlipstreamAndEndPhase,
   undoLastTurn,
 } from '../logic/movement_engine';
+import { applyLongRaceRefresh } from '../logic/refresh_engine';
 import { STAGE_PRESETS } from '../logic/stage_presets';
 import {
   confirmStartingGrid,
@@ -38,9 +40,11 @@ import {
   resolveInitialOskWeather,
   resolveNextOskWeather,
 } from '../logic/weather_and_stage';
+import type { SpecialistId } from '../models/deck';
 import type { PlayerCardInput, StageRaceState } from '../models/race';
 import type {
   GameMode,
+  TeamStanding,
   TourCampaignConfig,
   TourCatalog,
   TourChampionship,
@@ -57,6 +61,7 @@ export interface StartStageParams {
   readonly useMuscleBots: boolean;
   readonly useSpecialists: boolean;
   readonly muscleTeamCount?: 1 | 2;
+  readonly playerSpecialists?: Readonly<Record<string, SpecialistId>>;
   readonly weatherOverride?: WeatherCondition;
 }
 
@@ -67,6 +72,7 @@ export interface StartCustomStageParams {
   readonly useMuscleBots: boolean;
   readonly useSpecialists: boolean;
   readonly muscleTeamCount?: 1 | 2;
+  readonly playerSpecialists?: Readonly<Record<string, SpecialistId>>;
 }
 
 export interface StartChampionshipParams {
@@ -83,6 +89,10 @@ export interface StageController {
   getStagePresets(): readonly StageBlueprint[];
   loadOrCreateRace(): Promise<StageRaceState>;
   loadActiveChampionship(): Promise<TourChampionship | null>;
+  listSavedChampionships(): Promise<readonly TourChampionship[]>;
+  switchChampionship(championshipId: string): Promise<TourChampionship | null>;
+  deleteChampionship(championshipId: string): Promise<void>;
+  getTeamStandings(championship: TourChampionship): readonly TeamStanding[];
   startChampionship(params: StartChampionshipParams): Promise<TourChampionship>;
   syncChampionshipRace(
     championship: TourChampionship,
@@ -94,6 +104,7 @@ export interface StageController {
     stageIndex: number,
   ): Promise<TourChampionship>;
   exitChampionship(): Promise<void>;
+  triggerLongRaceRefresh(race: StageRaceState): Promise<StageRaceState>;
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
   restartCurrentStage(race: StageRaceState): Promise<StageRaceState>;
@@ -141,6 +152,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
 
   const persistChampionship = async (champ: TourChampionship): Promise<TourChampionship> => {
     await storage.saveChampionship(championshipModelToWire(champ));
+    await storage.saveActiveChampionshipId(champ.id);
     if (champ.activeRace) {
       await storage.saveRace(raceModelToWire({ ...champ.activeRace, id: ACTIVE_RACE_ID }));
     }
@@ -154,6 +166,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
     useSpecialists: boolean,
     muscleTeamCount?: 1 | 2,
     weatherOverride?: WeatherCondition,
+    playerSpecialists?: Readonly<Record<string, SpecialistId>>,
   ): StageRaceState => {
     const weather =
       weatherOverride ?? blueprint.baseWeatherHint ?? resolveInitialOskWeather(rng.roll2d6());
@@ -167,6 +180,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       useMuscleBots,
       useSpecialists,
       ...(muscleTeamCount ? { muscleTeamCount } : {}),
+      ...(playerSpecialists ? { playerSpecialists } : {}),
       nextInt: rng.nextInt,
     });
   };
@@ -195,7 +209,8 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
     },
 
     async loadActiveChampionship(): Promise<TourChampionship | null> {
-      const raw = await storage.loadChampionship(ACTIVE_CHAMPIONSHIP_ID);
+      const activeId = (await storage.loadActiveChampionshipId()) ?? ACTIVE_CHAMPIONSHIP_ID;
+      const raw = await storage.loadChampionship(activeId);
       if (!raw) return null;
       try {
         return championshipWireToModel(raw);
@@ -204,10 +219,51 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
       }
     },
 
+    async listSavedChampionships(): Promise<readonly TourChampionship[]> {
+      const raws = await storage.listChampionships();
+      const parsed: TourChampionship[] = [];
+      for (const raw of raws) {
+        try {
+          parsed.push(championshipWireToModel(raw));
+        } catch {
+          // Ignora registros antigos corrompidos
+        }
+      }
+      return parsed;
+    },
+
+    async switchChampionship(championshipId: string): Promise<TourChampionship | null> {
+      const raw = await storage.loadChampionship(championshipId);
+      if (!raw) return null;
+      try {
+        const model = championshipWireToModel(raw);
+        await storage.saveActiveChampionshipId(model.id);
+        if (model.activeRace) {
+          await storage.saveRace(raceModelToWire({ ...model.activeRace, id: ACTIVE_RACE_ID }));
+        }
+        return model;
+      } catch {
+        return null;
+      }
+    },
+
+    async deleteChampionship(championshipId: string): Promise<void> {
+      await storage.deleteChampionship(championshipId);
+      const activeId = await storage.loadActiveChampionshipId();
+      if (activeId === championshipId) {
+        await storage.saveActiveChampionshipId(null);
+      }
+    },
+
+    getTeamStandings(championship: TourChampionship): readonly TeamStanding[] {
+      return computeTeamStandings(championship.standings);
+    },
+
     async startChampionship(params: StartChampionshipParams): Promise<TourChampionship> {
       const catalog = findTourCatalog(params.tourCatalogId) ?? TOUR_CATALOGS[0]!;
+      const uniqueSuffix = `${Date.now().toString(36)}-${rng.nextInt(10000)}`;
       const champ = createTourChampionship({
-        id: ACTIVE_CHAMPIONSHIP_ID,
+        id: `champ-${catalog.id}-${uniqueSuffix}`,
         catalog,
         config: params.config,
         nextInt: rng.nextInt,
@@ -261,7 +317,12 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
     },
 
     async exitChampionship(): Promise<void> {
-      await storage.deleteChampionship(ACTIVE_CHAMPIONSHIP_ID);
+      await storage.saveActiveChampionshipId(null);
+    },
+
+    async triggerLongRaceRefresh(race: StageRaceState): Promise<StageRaceState> {
+      const refreshed = applyLongRaceRefresh(race, rng.nextInt, rng.roll2d6);
+      return persistRace(refreshed);
     },
 
     async startPresetStage(params: StartStageParams): Promise<StageRaceState> {
@@ -273,6 +334,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         params.useSpecialists,
         params.muscleTeamCount,
         params.weatherOverride,
+        params.playerSpecialists,
       );
       return persistRace(race);
     },
@@ -285,6 +347,8 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         params.useMuscleBots,
         params.useSpecialists,
         params.muscleTeamCount,
+        undefined,
+        params.playerSpecialists,
       );
       return persistRace(race);
     },
@@ -372,11 +436,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
         (raw as { kind?: unknown }).kind === 'CHAMPIONSHIP'
       ) {
         const parsed = parseChampionshipFromJson(jsonText);
-        const normalized: TourChampionship = {
-          ...parsed,
-          id: ACTIVE_CHAMPIONSHIP_ID,
-        };
-        const saved = await persistChampionship(normalized);
+        const saved = await persistChampionship(parsed);
         return { kind: 'CHAMPIONSHIP', championship: saved };
       }
 

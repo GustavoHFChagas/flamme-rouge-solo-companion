@@ -55,7 +55,17 @@ export function championshipModelToWire(model: TourChampionship): TourChampionsh
     id: model.id,
     name: model.name,
     tourCatalogId: model.tourCatalogId,
-    config: { ...model.config },
+    config: {
+      mode: model.config.mode,
+      useMuscleBots: model.config.useMuscleBots,
+      useSpecialists: model.config.useSpecialists,
+      muscleTeamCount: model.config.muscleTeamCount,
+      initialPlayerExhaustion: model.config.initialPlayerExhaustion,
+      ...(model.config.playerSpecialists
+        ? { playerSpecialists: { ...model.config.playerSpecialists } }
+        : {}),
+      ...(model.config.playerTraits ? { playerTraits: { ...model.config.playerTraits } } : {}),
+    },
     currentStageIndex: model.currentStageIndex,
     status: model.status,
     currentWeather: model.currentWeather,
@@ -75,7 +85,17 @@ export function championshipWireToModel(raw: unknown): TourChampionship {
     id: parsed.id,
     name: parsed.name,
     tourCatalogId: parsed.tourCatalogId,
-    config: parsed.config,
+    config: {
+      mode: parsed.config.mode,
+      useMuscleBots: parsed.config.useMuscleBots,
+      useSpecialists: parsed.config.useSpecialists,
+      muscleTeamCount: parsed.config.muscleTeamCount,
+      initialPlayerExhaustion: parsed.config.initialPlayerExhaustion,
+      ...(parsed.config.playerSpecialists
+        ? { playerSpecialists: parsed.config.playerSpecialists }
+        : {}),
+      ...(parsed.config.playerTraits ? { playerTraits: parsed.config.playerTraits } : {}),
+    },
     currentStageIndex: parsed.currentStageIndex,
     status: parsed.status,
     currentWeather: parsed.currentWeather,

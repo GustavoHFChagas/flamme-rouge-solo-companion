@@ -3,6 +3,7 @@ import type { TourCatalog } from '../models/tour';
 import {
   completeStageAndAdvance,
   computeStageSummary,
+  computeTeamStandings,
   createTourChampionship,
   selectChampionshipStage,
   sortStandingsByCombative,
@@ -298,5 +299,71 @@ describe('championship_engine (Modo Campeonato / Grand Tour)', () => {
     const exhInBotDeck = botARiderStage2.deck!.drawPile.filter((c) => c.isExhaustion);
     expect(exhInBotDeck).toHaveLength(1);
     expect(botARiderStage2.deck!.drawPile).toHaveLength(16); // 15 normais + 1 Exhaustion carregada
+  });
+
+  it('calcula Classificação por Equipes, preserva playerSpecialists e aplica trait IRON_LUNGS', () => {
+    const rng = createRng(73);
+    const catalog = makeMiniCatalog();
+    const champ = createTourChampionship({
+      id: 'champ-phase4',
+      catalog,
+      config: {
+        mode: 'OSK_SOLO',
+        useMuscleBots: false,
+        useSpecialists: true,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 0,
+        playerSpecialists: {
+          'player-spr': 'SPRINTEUR_DESCENDEUR',
+          'player-grm': 'ROULEUR_GRIMPEUR',
+        },
+        playerTraits: {
+          'player-spr': 'IRON_LUNGS',
+        },
+      },
+      ...rng,
+    });
+
+    expect(champ.activeRace?.riders.find((r) => r.id === 'player-spr')?.specialist).toBe(
+      'SPRINTEUR_DESCENDEUR',
+    );
+    expect(champ.activeRace?.riders.find((r) => r.id === 'player-grm')?.specialist).toBe(
+      'ROULEUR_GRIMPEUR',
+    );
+
+    const race1 = champ.activeRace!;
+    const fin = race1.track.finishLineIndex;
+    const finishedRace = {
+      ...race1,
+      turn: 4,
+      phase: 'FINISHED' as const,
+      riders: race1.riders.map((r, idx) => ({
+        ...r,
+        squareIndex: r.teamId === 'player' ? fin + 2 : fin,
+        finished: true,
+        finishTurn: r.teamId === 'player' ? 4 : 5,
+        finishOrder: idx + 1,
+        exhaustionTaken: r.id === 'player-spr' ? 4 : 0, // ceil(4/2)=2, menos 1 de IRON_LUNGS = 1!
+      })),
+    };
+
+    const next = completeStageAndAdvance({
+      championship: { ...champ, activeRace: finishedRace },
+      catalog,
+      ...rng,
+    });
+
+    // IRON_LUNGS descontou 1 Exhaustion extra
+    expect(next.standings.find((s) => s.riderId === 'player-spr')?.carriedExhaustion).toBe(1);
+    // Especialista preservado na etapa 2
+    expect(next.activeRace?.riders.find((r) => r.id === 'player-spr')?.specialist).toBe(
+      'SPRINTEUR_DESCENDEUR',
+    );
+    // Classificação por Equipes coloca Seu Time em 1º com gap 0s
+    const teams = computeTeamStandings(next.standings);
+    expect(teams).toHaveLength(3);
+    expect(teams[0]?.teamId).toBe('player');
+    expect(teams[0]?.gapSeconds).toBe(0);
+    expect(teams[1]!.gapSeconds).toBeGreaterThan(0);
   });
 });

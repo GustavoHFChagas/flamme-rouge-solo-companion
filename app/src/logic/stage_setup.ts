@@ -15,6 +15,7 @@ export interface CreateStageRaceOptions {
   readonly useMuscleBots: boolean;
   readonly useSpecialists: boolean;
   readonly muscleTeamCount?: 1 | 2;
+  readonly playerSpecialists?: Readonly<Record<string, SpecialistId>>;
   readonly nextInt: NextIntFn;
 }
 
@@ -40,6 +41,8 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
 
   const riders: RiderState[] = [];
 
+  const playerSpec = (id: string): SpecialistId | undefined => options.playerSpecialists?.[id];
+
   if (options.mode === 'OSK_SOLO') {
     const muscleMode = options.useMuscleBots ? 'OSK_MUSCLE' : 'NONE';
     const maybeSpec = (id: string): SpecialistId | undefined =>
@@ -56,6 +59,7 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
         teamKind: 'PLAYER',
         colorHex: '#ef4444',
         profile: 'SPRINTEUR',
+        ...(playerSpec('player-spr') ? { specialist: playerSpec('player-spr')! } : {}),
         isHuman: true,
         isGruppetto: false,
         squareIndex: startRowFront,
@@ -81,6 +85,7 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
         teamKind: 'PLAYER',
         colorHex: '#ef4444',
         profile: 'GRIMPEUR',
+        ...(playerSpec('player-grm') ? { specialist: playerSpec('player-grm')! } : {}),
         isHuman: true,
         isGruppetto: false,
         squareIndex: Math.max(0, startRowFront - 1),
@@ -106,6 +111,7 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
         teamKind: 'PLAYER',
         colorHex: '#ef4444',
         profile: 'ROULEUR',
+        ...(playerSpec('player-rlr') ? { specialist: playerSpec('player-rlr')! } : {}),
         isHuman: true,
         isGruppetto: false,
         squareIndex: Math.max(0, startRowFront - 2),
@@ -398,6 +404,7 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
         teamKind: 'PLAYER',
         colorHex: '#ef4444',
         profile: 'ROULEUR',
+        ...(playerSpec('player-rlr') ? { specialist: playerSpec('player-rlr')! } : {}),
         isHuman: true,
         isGruppetto: false,
         squareIndex: Math.max(0, startRowFront - 2),
@@ -423,6 +430,7 @@ export function createStageRace(options: CreateStageRaceOptions): StageRaceState
         teamKind: 'PLAYER',
         colorHex: '#ef4444',
         profile: 'SPRINTEUR',
+        ...(playerSpec('player-spr') ? { specialist: playerSpec('player-spr')! } : {}),
         isHuman: true,
         isGruppetto: false,
         squareIndex: Math.max(0, startRowFront - 2),

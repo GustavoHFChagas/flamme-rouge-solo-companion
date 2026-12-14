@@ -2,7 +2,9 @@ import type { RiderState, StageRaceState } from '../models/race';
 import type {
   ChampionshipRiderStanding,
   CompletedStageSummary,
+  GrandTourTraitId,
   StageRiderResult,
+  TeamStanding,
   TourCampaignConfig,
   TourCatalog,
   TourChampionship,
@@ -74,6 +76,62 @@ export function sortStandingsByCombative(
 }
 
 /**
+ * Calcula a Classificação por Equipes (Équipe) somando o tempo GC de todos os ciclistas de cada equipe
+ * e normalizando o gap em relação à equipe líder (00:00).
+ */
+export function computeTeamStandings(
+  standings: readonly ChampionshipRiderStanding[],
+): readonly TeamStanding[] {
+  const byTeam = new Map<
+    string,
+    {
+      teamId: string;
+      teamName: string;
+      colorHex: string;
+      isHuman: boolean;
+      totalGcSeconds: number;
+      stageWins: number;
+      tourPoints: number;
+      riderCount: number;
+    }
+  >();
+
+  for (const s of standings) {
+    const existing = byTeam.get(s.teamId);
+    if (existing) {
+      existing.totalGcSeconds += s.gcTimeSeconds;
+      existing.stageWins += s.stageWins;
+      existing.tourPoints += s.tourPoints;
+      existing.riderCount += 1;
+    } else {
+      byTeam.set(s.teamId, {
+        teamId: s.teamId,
+        teamName: s.teamName,
+        colorHex: s.colorHex,
+        isHuman: s.isHuman,
+        totalGcSeconds: s.gcTimeSeconds,
+        stageWins: s.stageWins,
+        tourPoints: s.tourPoints,
+        riderCount: 1,
+      });
+    }
+  }
+
+  const teams = Array.from(byTeam.values()).sort(
+    (a, b) =>
+      a.totalGcSeconds - b.totalGcSeconds ||
+      b.stageWins - a.stageWins ||
+      b.tourPoints - a.tourPoints,
+  );
+
+  const bestTotal = teams[0]?.totalGcSeconds ?? 0;
+  return teams.map((t) => ({
+    ...t,
+    gapSeconds: Math.max(0, t.totalGcSeconds - bestTotal),
+  }));
+}
+
+/**
  * Calcula tempos da etapa (GC em segundos), bônus de pódio (-10s Top 2),
  * regra de grupo conectado após a meta, corte do Gruppetto (OSK),
  * Tour Points (3/2/1), Super Combativo e Exhaustion para a próxima etapa.
@@ -82,6 +140,7 @@ export function computeStageSummary(
   race: StageRaceState,
   blueprint: StageBlueprint,
   previousStandings: readonly ChampionshipRiderStanding[],
+  playerTraits?: Readonly<Record<string, GrandTourTraitId>>,
 ): CompletedStageSummary {
   const competitors = race.riders.filter((r) => !r.isGruppetto);
   const gruppetto = race.riders.find((r) => r.isGruppetto);
@@ -190,7 +249,9 @@ export function computeStageSummary(
     } else if (r.isHuman) {
       // Grand Tour oficial: descarta metade (arredondado p/ baixo), mantém metade (arredondado p/ cima)
       const totalExh = prevCarried + r.exhaustionTaken;
-      exhaustionNextStage = Math.ceil(totalExh / 2);
+      const baseNext = Math.ceil(totalExh / 2);
+      const ironLungsBonus = playerTraits?.[r.id] === 'IRON_LUNGS' ? 1 : 0;
+      exhaustionNextStage = Math.max(0, baseNext - ironLungsBonus);
     } else if (race.mode === 'OSK_SOLO') {
       // OSK p. 4: Se um bot venceu a etapa, +1 exhaustion no baralho dele
       exhaustionNextStage = rank === 1 ? prevCarried + 1 : prevCarried;
@@ -352,6 +413,9 @@ export function createTourChampionship(params: {
     useMuscleBots: params.config.useMuscleBots,
     useSpecialists: params.config.useSpecialists,
     muscleTeamCount: params.config.muscleTeamCount,
+    ...(params.config.playerSpecialists
+      ? { playerSpecialists: params.config.playerSpecialists }
+      : {}),
     nextInt: params.nextInt,
   });
 
@@ -392,7 +456,12 @@ export function completeStageAndAdvance(params: {
     return championship;
   }
 
-  const summary = computeStageSummary(activeRace, currentBlueprint, championship.standings);
+  const summary = computeStageSummary(
+    activeRace,
+    currentBlueprint,
+    championship.standings,
+    championship.config.playerTraits,
+  );
   const resultById = new Map(summary.results.map((r) => [r.riderId, r]));
   const colorById = new Map(activeRace.riders.map((r) => [r.id, r.colorHex]));
 
@@ -466,6 +535,9 @@ export function completeStageAndAdvance(params: {
     useMuscleBots: championship.config.useMuscleBots,
     useSpecialists: championship.config.useSpecialists,
     muscleTeamCount: championship.config.muscleTeamCount,
+    ...(championship.config.playerSpecialists
+      ? { playerSpecialists: championship.config.playerSpecialists }
+      : {}),
     nextInt,
   });
 
@@ -512,6 +584,9 @@ export function selectChampionshipStage(params: {
     useMuscleBots: championship.config.useMuscleBots,
     useSpecialists: championship.config.useSpecialists,
     muscleTeamCount: championship.config.muscleTeamCount,
+    ...(championship.config.playerSpecialists
+      ? { playerSpecialists: championship.config.playerSpecialists }
+      : {}),
     nextInt,
   });
 

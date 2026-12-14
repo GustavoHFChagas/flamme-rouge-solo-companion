@@ -16,6 +16,26 @@ export type WeatherCondition = 'STORM' | 'WIND' | 'CLOUD' | 'SUN' | 'HEATWAVE';
 
 export type StageClassification = 'FLAT' | 'HILLY' | 'MOUNTAIN';
 
+export type GrandTourTraitId =
+  | 'CLIMBER'
+  | 'SPRINTER'
+  | 'ROULEUR_STEADY'
+  | 'DESCENDER'
+  | 'COBBLES_MASTER'
+  | 'IRON_LUNGS';
+
+export interface TeamStanding {
+  readonly teamId: string;
+  readonly teamName: string;
+  readonly colorHex: string;
+  readonly isHuman: boolean;
+  readonly totalGcSeconds: number;
+  readonly gapSeconds: number;
+  readonly stageWins: number;
+  readonly tourPoints: number;
+  readonly riderCount: number;
+}
+
 export interface TourCatalog {
   readonly id: string;
   readonly name: string;
@@ -86,6 +106,10 @@ export interface TourCampaignConfig {
   readonly useSpecialists: boolean;
   readonly muscleTeamCount: 1 | 2;
   readonly initialPlayerExhaustion: number;
+  /** Especialistas selecionados pelo jogador humano (chave = riderId, ex.: 'player-spr') */
+  readonly playerSpecialists?: Readonly<Record<string, SpecialistId>>;
+  /** Special Traits do Grand Tour Oficial selecionados pelo jogador humano */
+  readonly playerTraits?: Readonly<Record<string, GrandTourTraitId>>;
 }
 
 export interface TourChampionship {
