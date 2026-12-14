@@ -1,1 +1,349 @@
 @import "tailwindcss";
+@import "@fontsource/oswald/500.css";
+@import "@fontsource/oswald/600.css";
+@import "@fontsource/oswald/700.css";
+@import "@fontsource/merriweather/400.css";
+@import "@fontsource/merriweather/700.css";
+
+/* ============================================================================
+ * FLAMME ROUGE — TABLETOP EDITION DESIGN SYSTEM
+ * Dual Theme: "Jornal 1932" (L'Auto vintage parchment, default) & "Nocturne"
+ * ============================================================================ */
+
+:root,
+[data-theme='journal'] {
+  --fr-bg: #f1e8d6;
+  --fr-bg-accent: #e7dac1;
+  --fr-surface: #fbf7ee;
+  --fr-surface-alt: #f3ead8;
+  --fr-surface-inset: #e9dec8;
+  --fr-border: #c5b394;
+  --fr-border-strong: #2b211a;
+  --fr-ink: #1e1712;
+  --fr-ink-secondary: #4a3d31;
+  --fr-ink-muted: #6e5e4d;
+  --fr-crimson: #9b1b1b;
+  --fr-crimson-hover: #b42323;
+  --fr-crimson-soft: #f7e1df;
+  --fr-gold: #b47b09;
+  --fr-gold-soft: #fcf1d4;
+  --fr-emerald: #166534;
+  --fr-emerald-soft: #dcfce7;
+  --fr-sky: #075985;
+  --fr-sky-soft: #e0f2fe;
+  --fr-shadow: 0 2px 6px rgba(43, 33, 26, 0.1), 0 1px 0 rgba(43, 33, 26, 0.08);
+  --fr-card-shadow: 0 3px 0 rgba(43, 33, 26, 0.18), 0 6px 14px rgba(43, 33, 26, 0.12);
+  color-scheme: light;
+}
+
+[data-theme='nocturne'] {
+  --fr-bg: #151210;
+  --fr-bg-accent: #1d1814;
+  --fr-surface: #201b17;
+  --fr-surface-alt: #28221d;
+  --fr-surface-inset: #13100e;
+  --fr-border: #433930;
+  --fr-border-strong: #8a755e;
+  --fr-ink: #f5ede0;
+  --fr-ink-secondary: #d7c9b6;
+  --fr-ink-muted: #a1917d;
+  --fr-crimson: #b02222;
+  --fr-crimson-hover: #c92a2a;
+  --fr-crimson-soft: #3a1919;
+  --fr-gold: #eab308;
+  --fr-gold-soft: #342810;
+  --fr-emerald: #4ade80;
+  --fr-emerald-soft: #122b1d;
+  --fr-sky: #38bdf8;
+  --fr-sky-soft: #102536;
+  --fr-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
+  --fr-card-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--fr-bg);
+  color: var(--fr-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.fr-paper {
+  background-color: var(--fr-bg);
+  background-image:
+    radial-gradient(ellipse at top, rgba(255, 250, 238, 0.45), transparent 65%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(92, 72, 48, 0.018) 0px,
+      rgba(92, 72, 48, 0.018) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+[data-theme='nocturne'] .fr-paper {
+  background-image:
+    radial-gradient(ellipse at top, rgba(155, 27, 27, 0.14), transparent 60%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 245, 230, 0.015) 0px,
+      rgba(255, 245, 230, 0.015) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.fr-font-display {
+  font-family: 'Oswald', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.fr-font-serif {
+  font-family: 'Merriweather', Georgia, Cambria, serif;
+}
+
+/* Iconic L'Auto 1932 double hairline editorial rule */
+.fr-double-rule {
+  border-top: 2px solid var(--fr-border-strong);
+  border-bottom: 1px solid var(--fr-border-strong);
+  height: 5px;
+}
+
+/* Iconic Flamme Rouge crimson ribbon section header */
+.fr-ribbon {
+  background: linear-gradient(180deg, #a82020 0%, #891616 100%);
+  color: #fdf8ef;
+  font-family: 'Oswald', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 2px solid #590d0d;
+  box-shadow: inset 0 1px 0 rgba(255, 230, 200, 0.2);
+}
+
+/* Editorial card panel */
+.fr-panel {
+  background-color: var(--fr-surface);
+  border: 1.5px solid var(--fr-border);
+  box-shadow: var(--fr-shadow);
+  color: var(--fr-ink);
+}
+
+.fr-panel-alt {
+  background-color: var(--fr-surface-alt);
+  border: 1px solid var(--fr-border);
+  color: var(--fr-ink);
+}
+
+.fr-inset {
+  background-color: var(--fr-surface-inset);
+  border: 1px solid var(--fr-border);
+  color: var(--fr-ink);
+}
+
+.fr-btn-primary {
+  background: linear-gradient(180deg, #b42222 0%, #8c1616 100%);
+  color: #fffaf0;
+  border: 1.5px solid #5c0d0d;
+  box-shadow: 0 2px 0 #5c0d0d;
+}
+.fr-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #c62828 0%, #9b1b1b 100%);
+}
+.fr-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #5c0d0d;
+}
+
+.fr-btn-secondary {
+  background-color: var(--fr-surface-alt);
+  color: var(--fr-ink);
+  border: 1.5px solid var(--fr-border);
+}
+.fr-btn-secondary:hover:not(:disabled) {
+  border-color: var(--fr-border-strong);
+  background-color: var(--fr-surface-inset);
+}
+
+.fr-btn-gold {
+  background: linear-gradient(180deg, #eab308 0%, #ca8a04 100%);
+  color: #1f1608;
+  border: 1.5px solid #713f12;
+  box-shadow: 0 2px 0 #713f12;
+}
+.fr-btn-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+}
+
+/* Vintage extruded masthead wordmark */
+.fr-masthead-title {
+  font-family: 'Oswald', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fdf6e4;
+  -webkit-text-stroke: 1.2px #261812;
+  text-shadow:
+    0 2px 0 #8d1717,
+    0 4px 0 #261812,
+    0 6px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* Physical Flamme Rouge Energy Card styling */
+.fr-energy-card {
+  position: relative;
+  border-radius: 0.65rem;
+  border: 2px solid #2b211a;
+  background: linear-gradient(165deg, #fffdf7 0%, #f1e6cf 100%);
+  color: #1e1712;
+  box-shadow: var(--fr-card-shadow);
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.fr-energy-card:hover {
+  transform: translateY(-2px);
+}
+
+.fr-energy-card-selected {
+  transform: translateY(-3px) scale(1.03);
+  border-color: #9b1b1b;
+  box-shadow: 0 0 0 2.5px #eab308, 0 6px 14px rgba(155, 27, 27, 0.35);
+}
+
+.fr-exhaustion-card {
+  border-color: #7f1d1d;
+  background: linear-gradient(165deg, #3f1616 0%, #240b0b 100%);
+  color: #fecaca;
+}
+
+/* Helper muted text tokens */
+.fr-text-ink {
+  color: var(--fr-ink);
+}
+.fr-text-secondary {
+  color: var(--fr-ink-secondary);
+}
+.fr-text-muted {
+  color: var(--fr-ink-muted);
+}
+
+/* ============================================================================
+ * LEGACY ZINC/DARK CLASS HARMONIZATION FOR JORNAL 1932 LIGHT THEME
+ * Ensures every secondary screen/table stays crisp & legible while components
+ * migrate progressively to semantic .fr-* classes.
+ * ============================================================================ */
+[data-theme='journal'] .bg-zinc-950,
+[data-theme='journal'] .bg-zinc-950\/95,
+[data-theme='journal'] .bg-zinc-950\/80,
+[data-theme='journal'] .bg-zinc-950\/70,
+[data-theme='journal'] .bg-zinc-950\/60 {
+  background-color: var(--fr-surface-alt) !important;
+}
+
+[data-theme='journal'] .bg-zinc-900,
+[data-theme='journal'] .bg-zinc-900\/90,
+[data-theme='journal'] .bg-zinc-900\/85,
+[data-theme='journal'] .bg-zinc-900\/80,
+[data-theme='journal'] .bg-zinc-900\/60 {
+  background-color: var(--fr-surface) !important;
+}
+
+[data-theme='journal'] .bg-zinc-800,
+[data-theme='journal'] .bg-zinc-800\/90,
+[data-theme='journal'] .hover\:bg-zinc-800:hover,
+[data-theme='journal'] .hover\:bg-zinc-700:hover {
+  background-color: var(--fr-surface-inset) !important;
+}
+
+[data-theme='journal'] .border-zinc-800,
+[data-theme='journal'] .border-zinc-800\/80,
+[data-theme='journal'] .border-zinc-700,
+[data-theme='journal'] .divide-zinc-800 > :not([hidden]) ~ :not([hidden]),
+[data-theme='journal'] .divide-zinc-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--fr-border) !important;
+}
+
+[data-theme='journal'] .text-zinc-100,
+[data-theme='journal'] .text-zinc-200 {
+  color: var(--fr-ink) !important;
+}
+
+[data-theme='journal'] .text-zinc-300 {
+  color: var(--fr-ink-secondary) !important;
+}
+
+[data-theme='journal'] .text-zinc-400,
+[data-theme='journal'] .text-zinc-500 {
+  color: var(--fr-ink-muted) !important;
+}
+
+[data-theme='journal'] .bg-red-950\/40,
+[data-theme='journal'] .bg-red-950\/35,
+[data-theme='journal'] .bg-red-950\/30,
+[data-theme='journal'] .bg-red-950\/25,
+[data-theme='journal'] .bg-red-950\/15 {
+  background-color: #f9e4e2 !important;
+}
+
+[data-theme='journal'] .bg-amber-950\/40,
+[data-theme='journal'] .bg-amber-950\/35,
+[data-theme='journal'] .bg-amber-950\/30,
+[data-theme='journal'] .bg-amber-950\/25,
+[data-theme='journal'] .bg-amber-950 {
+  background-color: #fbf0d2 !important;
+}
+
+[data-theme='journal'] .bg-yellow-950\/25 {
+  background-color: #fef6d4 !important;
+}
+
+[data-theme='journal'] .bg-emerald-950\/60,
+[data-theme='journal'] .bg-emerald-950\/40,
+[data-theme='journal'] .bg-emerald-950\/30,
+[data-theme='journal'] .bg-emerald-950\/25,
+[data-theme='journal'] .bg-emerald-950\/15,
+[data-theme='journal'] .bg-emerald-950 {
+  background-color: #dff5e7 !important;
+}
+
+[data-theme='journal'] .bg-sky-950\/50,
+[data-theme='journal'] .bg-sky-950\/40,
+[data-theme='journal'] .bg-sky-950\/30,
+[data-theme='journal'] .bg-sky-950 {
+  background-color: #dfeef8 !important;
+}
+
+[data-theme='journal'] .bg-purple-950\/30 {
+  background-color: #efe5f8 !important;
+}
+
+[data-theme='journal'] .text-amber-100,
+[data-theme='journal'] .text-amber-200,
+[data-theme='journal'] .text-amber-300,
+[data-theme='journal'] .text-amber-400 {
+  color: #925606 !important;
+}
+
+[data-theme='journal'] .text-yellow-300,
+[data-theme='journal'] .text-yellow-400 {
+  color: #8f5c00 !important;
+}
+
+[data-theme='journal'] .text-red-200,
+[data-theme='journal'] .text-red-300,
+[data-theme='journal'] .text-red-400 {
+  color: #9b1b1b !important;
+}
+
+[data-theme='journal'] .text-emerald-200,
+[data-theme='journal'] .text-emerald-300,
+[data-theme='journal'] .text-emerald-400 {
+  color: #166534 !important;
+}
+
+[data-theme='journal'] .text-sky-200,
+[data-theme='journal'] .text-sky-300,
+[data-theme='journal'] .text-sky-400 {
+  color: #075985 !important;
+}
+
+[data-theme='journal'] .text-purple-300 {
+  color: #6b21a8 !important;
+}

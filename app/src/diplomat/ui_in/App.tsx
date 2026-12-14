@@ -4,8 +4,10 @@ import {
   Download,
   Flag,
   Layers,
+  Moon,
   RotateCcw,
   Settings2,
+  Sun,
   Trophy,
   Undo2,
   Upload,
@@ -27,17 +29,42 @@ interface AppProps {
 }
 
 type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'STANDINGS' | 'SETUP' | 'CHEATSHEET';
+type UiTheme = 'journal' | 'nocturne';
+
+const THEME_STORAGE_KEY = 'flamme-rouge-ui-theme';
+
+function loadSavedTheme(): UiTheme {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'nocturne' || saved === 'journal') {
+      return saved;
+    }
+  } catch {
+    // Fallback seguro em ambientes restritos
+  }
+  return 'journal';
+}
 
 export function App({ controller }: AppProps) {
   const [race, setRace] = useState<StageRaceState | null>(null);
   const [championship, setChampionship] = useState<TourChampionship | null>(null);
   const [tab, setTab] = useState<ActiveTab>('RACE');
+  const [theme, setTheme] = useState<UiTheme>(loadSavedTheme);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     readonly kind: 'ok' | 'error';
     readonly text: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignora erro de storage
+    }
+  }, [theme]);
 
   useEffect(() => {
     void Promise.all([controller.loadActiveChampionship(), controller.loadOrCreateRace()]).then(
@@ -153,130 +180,179 @@ export function App({ controller }: AppProps) {
     : null;
 
   return (
-    <div className="min-h-dvh bg-zinc-950 text-zinc-100 flex flex-col">
-      <header className="sticky top-0 z-20 border-b border-red-900/40 bg-zinc-900/90 backdrop-blur px-3.5 py-2.5">
-        <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-700/20 border border-red-600/50 text-zinc-100">
-              <FlammeRougePennant className="h-5 w-5" />
+    <div className="min-h-dvh fr-paper flex flex-col">
+      {/* Banner Hero Vintage 1930s + Masthead L'Auto */}
+      <header className="relative overflow-hidden border-b-2 border-[#2b211a]">
+        <div
+          className="relative bg-cover bg-center"
+          style={{
+            backgroundImage: `linear-gradient(90deg, rgba(28,19,14,0.82) 0%, rgba(28,19,14,0.52) 48%, rgba(28,19,14,0.72) 100%), url('./hero-banner.webp')`,
+          }}
+        >
+          <div className="mx-auto max-w-5xl px-3.5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#9b1b1b] border-2 border-[#fdf6e4]/80 text-[#fdf6e4] shadow-md">
+                <FlammeRougePennant className="h-6 w-6" />
+              </div>
+              <div>
+                <h1 className="fr-masthead-title text-2xl sm:text-3xl leading-none tracking-wider">
+                  FLAMME ROUGE
+                </h1>
+                <p className="text-[11px] font-semibold tracking-wide text-[#f6e8cf] mt-0.5 drop-shadow">
+                  {championship
+                    ? `${championship.name} · Etapa ${championship.currentStageIndex + 1}/${activeCatalogTotalStages}`
+                    : race
+                      ? `Grand Tour & OSK Solo · ${MODE_LABELS[race.mode]}`
+                      : 'Grand Tour & OSK Solo Companion'}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-red-400 font-bold">
-                {championship
-                  ? `${championship.name} · E${championship.currentStageIndex + 1}/${activeCatalogTotalStages}`
-                  : 'Flamme Rouge Solo'}
-              </p>
-              <h1 className="text-sm sm:text-base font-extrabold text-zinc-100 leading-tight">
-                {race ? MODE_LABELS[race.mode] : 'Carregando...'}
-              </h1>
+
+            {/* Ações Rápidas + Toggle Tema */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTheme((prev) => (prev === 'journal' ? 'nocturne' : 'journal'))}
+                title={
+                  theme === 'journal'
+                    ? 'Alternar para tema Nocturne (Escuro)'
+                    : 'Alternar para tema Jornal 1932 (Pergaminho Claro)'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#fdf6e4]/40 bg-[#1e1712]/75 hover:bg-[#1e1712] px-2.5 py-1.5 text-xs font-bold text-[#fdf6e4] backdrop-blur-sm transition"
+              >
+                {theme === 'journal' ? (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-amber-300" />
+                    <span className="hidden sm:inline">Nocturne</span>
+                  </>
+                ) : (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-amber-300" />
+                    <span className="hidden sm:inline">Jornal 1932</span>
+                  </>
+                )}
+              </button>
+
+              {race && (
+                <>
+                  <button
+                    type="button"
+                    disabled={race.history.length === 0}
+                    onClick={() => void handleUndo()}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold backdrop-blur-sm transition ${
+                      race.history.length > 0
+                        ? 'border-[#fdf6e4]/40 bg-[#1e1712]/75 text-[#fdf6e4] hover:bg-[#1e1712]'
+                        : 'border-white/15 bg-black/35 text-white/35 cursor-not-allowed'
+                    }`}
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                    Undo
+                  </button>
+
+                  {confirmRestart ? (
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-[#5c1010] px-2 py-1 text-xs text-[#fffaf0]">
+                      <span className="font-bold">Reiniciar?</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmRestart()}
+                        className="rounded bg-amber-400 hover:bg-amber-300 px-2 py-0.5 font-extrabold text-[#1e1712]"
+                      >
+                        Sim
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestart(false)}
+                        className="rounded bg-black/40 hover:bg-black/60 px-2 py-0.5 font-semibold text-white"
+                      >
+                        Não
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRestart(true)}
+                      title="Reiniciar etapa atual do zero (volta para o Grid de Largada)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-300/45 bg-[#8c1616]/85 hover:bg-[#a61c1c] px-2.5 py-1.5 text-xs font-bold text-[#fffaf0] backdrop-blur-sm transition"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reiniciar
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleExportJson}
+                    title={
+                      championship
+                        ? 'Exportar todo o Campeonato (GC, etapas concluídas e corrida atual) em JSON'
+                        : 'Exportar status atual da corrida em arquivo JSON'
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/40 bg-[#14532d]/85 hover:bg-[#166534] px-2.5 py-1.5 text-xs font-bold text-[#f0fdf4] backdrop-blur-sm transition"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Salvar</span> JSON
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Importar Campeonato ou Etapa de um arquivo JSON"
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300/45 bg-[#854d0e]/85 hover:bg-[#a16207] px-2.5 py-1.5 text-xs font-bold text-[#fefce8] backdrop-blur-sm transition"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Carregar</span>
+                  </button>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => void handleImportFileChange(e)}
+                    className="hidden"
+                  />
+                </>
+              )}
             </div>
           </div>
+        </div>
 
-          {race && (
-            <div className="flex flex-wrap items-center gap-1.5">
+        {/* Faixa Editorial estilo Jornal L'Auto 1932 */}
+        {race && (
+          <div className="fr-panel-alt border-x-0 border-t-0 px-3.5 py-1.5">
+            <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 font-semibold fr-text-secondary">
+                <span className="fr-font-serif italic text-[11px]">
+                  Édition Solo · {MODE_LABELS[race.mode]}
+                </span>
+                <span className="opacity-40">|</span>
+                <span className="font-bold fr-text-ink">{race.track.name}</span>
+              </div>
+
               <div
                 title={`${WEATHER_LABELS[race.weather].summary} · Próx. etapa: ${WEATHER_LABELS[race.nextWeather].name}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700/50 bg-sky-950/50 px-2.5 py-1 text-xs font-semibold text-sky-200"
+                className="inline-flex items-center gap-1.5 rounded-full fr-inset px-2.5 py-0.5 text-[11px] font-bold"
               >
                 <WeatherBadgeIcon weather={race.weather} className="h-4 w-4" />
-                <span>{WEATHER_LABELS[race.weather].name}</span>
+                <span>Météo: {WEATHER_LABELS[race.weather].name}</span>
                 {race.mode === 'OSK_SOLO' && (
-                  <span className="text-[10px] text-sky-400">
+                  <span className="fr-text-muted font-semibold">
                     → {WEATHER_LABELS[race.nextWeather].name}
                   </span>
                 )}
               </div>
-
-              <button
-                type="button"
-                disabled={race.history.length === 0}
-                onClick={() => void handleUndo()}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                  race.history.length > 0
-                    ? 'border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-600 cursor-not-allowed'
-                }`}
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-                Undo
-              </button>
-
-              {confirmRestart ? (
-                <div className="inline-flex items-center gap-1 rounded-lg border border-red-600/70 bg-red-950/80 px-2 py-1 text-xs">
-                  <span className="text-red-200 font-semibold">Reiniciar?</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleConfirmRestart()}
-                    className="rounded bg-red-600 hover:bg-red-500 px-2 py-0.5 font-bold text-white"
-                  >
-                    Sim
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRestart(false)}
-                    className="rounded bg-zinc-800 hover:bg-zinc-700 px-2 py-0.5 font-semibold text-zinc-300"
-                  >
-                    Não
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmRestart(true)}
-                  title="Reiniciar etapa atual do zero (volta para o Grid de Largada)"
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-800/60 bg-red-950/40 hover:bg-red-900/50 px-2.5 py-1 text-xs font-semibold text-red-200 transition"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reiniciar
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleExportJson}
-                title={
-                  championship
-                    ? 'Exportar todo o Campeonato (GC, etapas concluídas e corrida atual) em JSON'
-                    : 'Exportar status atual da corrida em arquivo JSON'
-                }
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/50 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Salvar JSON
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Importar Campeonato ou Etapa de um arquivo JSON"
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-700/60 bg-amber-950/40 hover:bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-200 transition"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Carregar JSON
-              </button>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={(e) => void handleImportFileChange(e)}
-                className="hidden"
-              />
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </header>
 
-      {/* Navegação por Abas */}
-      <nav className="border-b border-zinc-800 bg-zinc-900/60 px-3.5 overflow-x-auto">
+      {/* Barra de Navegação das Abas com filete duplo */}
+      <nav className="sticky top-0 z-20 fr-panel border-x-0 border-t-0 px-3.5 overflow-x-auto">
         <div className="mx-auto max-w-5xl flex gap-1.5 py-2">
           <button
             type="button"
             onClick={() => setTab('RACE')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
-              tab === 'RACE'
-                ? 'bg-red-600 text-white'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'RACE' ? 'fr-btn-primary' : 'fr-btn-secondary'
             }`}
           >
             <Flag className="h-3.5 w-3.5" />
@@ -286,16 +362,14 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             onClick={() => setTab('CHAMPIONSHIP')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
-              tab === 'CHAMPIONSHIP'
-                ? 'bg-amber-500 text-zinc-950'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'CHAMPIONSHIP' ? 'fr-btn-gold' : 'fr-btn-secondary'
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
             Campeonato (GC)
             {championship && activeCatalogTotalStages && (
-              <span className="rounded bg-black/25 px-1.5 py-0.5 text-[10px] font-mono">
+              <span className="rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-mono">
                 E{championship.currentStageIndex + 1}/{activeCatalogTotalStages}
               </span>
             )}
@@ -304,10 +378,8 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             onClick={() => setTab('STANDINGS')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
-              tab === 'STANDINGS'
-                ? 'bg-red-600 text-white'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'STANDINGS' ? 'fr-btn-primary' : 'fr-btn-secondary'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -317,10 +389,8 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             onClick={() => setTab('SETUP')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
-              tab === 'SETUP'
-                ? 'bg-red-600 text-white'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'SETUP' ? 'fr-btn-primary' : 'fr-btn-secondary'
             }`}
           >
             <Settings2 className="h-3.5 w-3.5" />
@@ -330,10 +400,8 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             onClick={() => setTab('CHEATSHEET')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shrink-0 transition ${
-              tab === 'CHEATSHEET'
-                ? 'bg-sky-600 text-white'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'CHEATSHEET' ? 'fr-btn-primary' : 'fr-btn-secondary'
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" />
@@ -345,10 +413,10 @@ export function App({ controller }: AppProps) {
       <main className="mx-auto w-full max-w-5xl flex-1 p-3.5 sm:p-4 space-y-4">
         {statusBanner && (
           <div
-            className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+            className={`rounded-xl border-2 px-3.5 py-2 text-xs font-bold ${
               statusBanner.kind === 'ok'
-                ? 'border-emerald-600/60 bg-emerald-950/60 text-emerald-200'
-                : 'border-red-600/60 bg-red-950/60 text-red-200'
+                ? 'border-emerald-700 bg-emerald-950/60 text-emerald-200'
+                : 'border-red-700 bg-red-950/60 text-red-200'
             }`}
           >
             {statusBanner.text}
@@ -356,7 +424,7 @@ export function App({ controller }: AppProps) {
         )}
 
         {!race ? (
-          <p className="text-sm text-zinc-400">Carregando corrida...</p>
+          <p className="text-sm fr-text-muted">Carregando corrida...</p>
         ) : (
           <>
             {tab !== 'CHAMPIONSHIP' && tab !== 'CHEATSHEET' && <TrackStripSvg race={race} />}
