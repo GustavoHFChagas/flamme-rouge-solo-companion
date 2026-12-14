@@ -125,7 +125,14 @@ export function TurnPlayTab({
   const [baCard2, setBaCard2] = useState<number>(6);
 
   if (race.phase === 'GRID_SETUP') {
-    return <StartGridEditor controller={controller} race={race} onRaceUpdated={onRaceUpdated} />;
+    return (
+      <StartGridEditor
+        controller={controller}
+        race={race}
+        championship={championship}
+        onRaceUpdated={onRaceUpdated}
+      />
+    );
   }
 
   const handleSelectCard = (riderId: string, option: CardChoiceOption) => {

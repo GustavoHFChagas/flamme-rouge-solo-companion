@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Palette } from 'lucide-react';
+import { ArrowRight, Check, Coffee, Palette, Timer } from 'lucide-react';
 import {
   isLightRiderColor,
   PROFILE_LABELS,
@@ -7,15 +7,22 @@ import {
 } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
 import type { StageRaceState } from '../../../models/race';
-import { RiderSilhouetteIcon } from './CyclingIcons';
+import type { TourChampionship } from '../../../models/tour';
+import { ExhaustionIcon, RiderSilhouetteIcon } from './CyclingIcons';
 
 interface StartGridEditorProps {
   readonly controller: StageController;
   readonly race: StageRaceState;
+  readonly championship?: TourChampionship | null;
   readonly onRaceUpdated: (next: StageRaceState) => void;
 }
 
-export function StartGridEditor({ controller, race, onRaceUpdated }: StartGridEditorProps) {
+export function StartGridEditor({
+  controller,
+  race,
+  championship = null,
+  onRaceUpdated,
+}: StartGridEditorProps) {
   const [selectedRiderId, setSelectedRiderId] = useState<string | null>(null);
   const [applyToTeam, setApplyToTeam] = useState<boolean>(false);
 
@@ -65,8 +72,128 @@ export function StartGridEditor({ controller, race, onRaceUpdated }: StartGridEd
   const hasBreakaway =
     race.mode === 'OSK_SOLO' && !race.isTimeTrial && race.track.setupTokens.includes('2');
 
+  const humanStandings = championship
+    ? championship.standings.filter((s) => s.isHuman)
+    : [];
+  const botsWithCarriedExh = championship
+    ? race.riders
+        .filter((r) => !r.isHuman && !r.isGruppetto && r.deck !== null)
+        .map((r) => ({
+          rider: r,
+          exhCount: r.deck!.drawPile.filter((c) => c.isExhaustion).length,
+        }))
+        .filter((entry) => entry.exhCount > 0)
+    : [];
+
+  const prevStageWasRestDay = (() => {
+    if (!championship || championship.completedStages.length === 0) return false;
+    const cat = controller.getTourCatalogs().find((c) => c.id === championship.tourCatalogId);
+    const prevStage = cat?.stages[championship.currentStageIndex - 1];
+    return Boolean(prevStage?.restDayAfter);
+  })();
+
+  const showDeckChecklist =
+    race.isTimeTrial ||
+    prevStageWasRestDay ||
+    humanStandings.some((s) => s.carriedExhaustion > 0) ||
+    botsWithCarriedExh.length > 0;
+
   return (
     <div className="space-y-4">
+      {/* Checklist de Preparação dos Baralhos Físicos & Bots entre Etapas */}
+      {showDeckChecklist && (
+        <section className="fr-panel rounded-2xl overflow-hidden border-2 border-[#9b1b1b]">
+          <div className="fr-ribbon px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ExhaustionIcon className="h-4 w-4 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold">
+                Preparação dos Baralhos para esta Etapa
+              </h2>
+            </div>
+            {race.isTimeTrial && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#261812] px-2 py-0.5 text-[10px] font-black uppercase">
+                <Timer className="h-3 w-3" />
+                Contrarrelógio (ITT)
+              </span>
+            )}
+          </div>
+
+          <div className="p-3.5 space-y-2.5 text-xs">
+            {prevStageWasRestDay && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-700/50 bg-emerald-950/25 px-3 py-2 font-semibold text-emerald-300">
+                <Coffee className="h-4 w-4 shrink-0" />
+                <span>
+                  Dia de Descanso (Rest Day) aplicado após a etapa anterior — toda a fadiga
+                  (Exhaustion) acumulada foi zerada! Comece com baralhos limpos.
+                </span>
+              </div>
+            )}
+
+            {race.isTimeTrial && (
+              <div className="rounded-xl border border-amber-600/50 bg-amber-950/25 px-3 py-2 fr-text-ink">
+                <strong className="text-amber-400">Regra de Contrarrelógio (ITT):</strong> nos seus
+                baralhos físicos, remova <strong>1 carta de cada valor</strong> (1/3 do baralho; os
+                bots já foram ajustados automaticamente). Se houver Exhaustion acumulada, mantenha
+                apenas <strong>1/3 (arredondado p/ cima)</strong>.
+              </div>
+            )}
+
+            {humanStandings.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider fr-text-muted">
+                  Seus baralhos físicos na mesa (embaralhe todas as cartas de Energia + Exhaustion
+                  abaixo):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {humanStandings.map((st) => {
+                    const effectiveExh =
+                      st.carriedExhaustion > 0
+                        ? race.isTimeTrial
+                          ? Math.ceil(st.carriedExhaustion / 3)
+                          : st.carriedExhaustion
+                        : 0;
+                    return (
+                      <div
+                        key={st.riderId}
+                        className="fr-panel-alt rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <RiderSilhouetteIcon
+                            riderClass={st.profile}
+                            accentHex={st.colorHex}
+                            className="h-5 w-6 shrink-0"
+                          />
+                          <span className="font-bold fr-text-ink truncate">{st.name}</span>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-extrabold shrink-0 ${
+                            effectiveExh > 0
+                              ? 'bg-red-700 text-white'
+                              : 'fr-inset fr-text-muted'
+                          }`}
+                        >
+                          {effectiveExh > 0 ? `+${effectiveExh} Exh` : '0 Exh (limpo)'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {botsWithCarriedExh.length > 0 && (
+              <div className="rounded-xl fr-inset px-3 py-2 text-[11px] fr-text-secondary">
+                <strong className="fr-text-ink">Bots (automático no app):</strong> cartas de
+                Exhaustion acumuladas já foram embaralhadas automaticamente nos decks de{' '}
+                {botsWithCarriedExh
+                  .map((b) => `${b.rider.name} (+${b.exhCount} Exh)`)
+                  .join(', ')}
+                .
+              </div>
+            )}
+          </div>
+        </section>
+      )}
       <section className="fr-panel rounded-2xl overflow-hidden">
         <div className="fr-ribbon px-4 py-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold">Grid de Largada &amp; Cores das Miniaturas</h2>

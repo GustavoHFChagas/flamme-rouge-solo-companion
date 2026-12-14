@@ -8,7 +8,11 @@ import type {
   TourChampionship,
 } from '../models/tour';
 import type { StageBlueprint } from '../models/track';
-import type { NextIntFn } from './deck_builder';
+import {
+  createExhaustionCard,
+  shuffleCards,
+  type NextIntFn,
+} from './deck_builder';
 import { createStageRace } from './stage_setup';
 import { resolveInitialOskWeather, resolveNextOskWeather } from './weather_and_stage';
 
@@ -255,11 +259,13 @@ function buildInitialStandingsFromRace(
 
 /**
  * Posiciona os ciclistas no grid de largada da etapa seguinte em ordem reversa da GC
- * (pior tempo na frente / melhor tempo atrás), preservando cores customizadas e Exhaustions carregadas.
+ * (pior tempo na frente / melhor tempo atrás), preserva cores customizadas e embaralha
+ * automaticamente as cartas de Exhaustion acumuladas nos baralhos virtuais dos bots.
  */
 function applyChampionshipStateToNextRace(
   race: StageRaceState,
   standings: readonly ChampionshipRiderStanding[],
+  nextInt: NextIntFn,
 ): StageRaceState {
   const gcSorted = sortStandingsByGc(standings);
   const reverseGcIds = [...gcSorted].reverse().map((s) => s.riderId);
@@ -288,9 +294,30 @@ function applyChampionshipStateToNextRace(
       const st = standingById.get(r.id);
       const slot = slotByRiderId.get(r.id);
       if (!st) return r;
+
+      // Em ITT, carrega 1/3 das cartas de Exhaustion acumuladas (arredondado para cima)
+      const effectiveCarriedExh =
+        st.carriedExhaustion > 0
+          ? race.isTimeTrial
+            ? Math.ceil(st.carriedExhaustion / 3)
+            : st.carriedExhaustion
+          : 0;
+
+      let updatedDeck = r.deck;
+      if (updatedDeck && effectiveCarriedExh > 0) {
+        const extraExhCards = Array.from({ length: effectiveCarriedExh }, (_, idx) =>
+          createExhaustionCard(`${r.id}-carried-exh-${idx + 1}`),
+        );
+        updatedDeck = {
+          ...updatedDeck,
+          drawPile: shuffleCards([...updatedDeck.drawPile, ...extraExhCards], nextInt),
+        };
+      }
+
       return {
         ...r,
         colorHex: st.colorHex,
+        deck: updatedDeck,
         ...(slot ? { squareIndex: slot.squareIndex, lane: slot.lane } : {}),
       };
     }),
@@ -442,7 +469,7 @@ export function completeStageAndAdvance(params: {
     nextInt,
   });
 
-  const preparedNextRace = applyChampionshipStateToNextRace(rawNextRace, updatedStandings);
+  const preparedNextRace = applyChampionshipStateToNextRace(rawNextRace, updatedStandings, nextInt);
 
   return {
     ...championship,
@@ -490,7 +517,7 @@ export function selectChampionshipStage(params: {
 
   const preparedRace =
     championship.completedStages.length > 0
-      ? applyChampionshipStateToNextRace(rawRace, championship.standings)
+      ? applyChampionshipStateToNextRace(rawRace, championship.standings, nextInt)
       : {
           ...rawRace,
           riders: rawRace.riders.map((r) => {
