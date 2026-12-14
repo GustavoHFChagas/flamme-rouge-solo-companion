@@ -1,5 +1,6 @@
 import type { TourCatalog, WeatherCondition } from '../models/tour';
 import type { CheckpointSpec, StageBlueprint } from '../models/track';
+import { TDF_2026_CATALOG } from './tdf_2026_catalog';
 import { TDF_HISTORY_CATALOGS } from './tdf_history_catalogs';
 
 function cp(
@@ -837,16 +838,7 @@ const OFFICIAL_CLASSIC_STAGES = buildStages('official-classic', 'Grand Tour Clá
  * 2026 primeiro + TdF 2025 completo + Grand Tour Oficial Clássico).
  */
 export const TOUR_CATALOGS: readonly TourCatalog[] = [
-  {
-    id: 'tdf-2025',
-    name: 'Tour de France 2025 (OSK)',
-    year: 2025,
-    region: 'França',
-    description:
-      'Todas as 21 etapas do 112º Tour de France (Lille → Paris), com 2 ITTs, 2 Rest Days, Pirineus, Mont Ventoux e Alpes.',
-    accentHex: '#facc15',
-    stages: TDF_2025_STAGES,
-  },
+  TDF_2026_CATALOG,
   {
     id: 'giro-2026',
     name: "Giro d'Italia 2026",
@@ -866,6 +858,16 @@ export const TOUR_CATALOGS: readonly TourCatalog[] = [
       'Todas as 21 etapas da Vuelta 2026 (Mônaco → Granada), com 2 ITTs, Andorra, Alto de Aitana, Calar Alto, Sierra Nevada e 4 Extended.',
     accentHex: '#dc2626',
     stages: VUELTA_2026_STAGES,
+  },
+  {
+    id: 'tdf-2025',
+    name: 'Tour de France 2025 (OSK)',
+    year: 2025,
+    region: 'França',
+    description:
+      'Todas as 21 etapas do 112º Tour de France (Lille → Paris), com 2 ITTs, 2 Rest Days, Pirineus, Mont Ventoux e Alpes.',
+    accentHex: '#facc15',
+    stages: TDF_2025_STAGES,
   },
   ...TDF_HISTORY_CATALOGS,
   {

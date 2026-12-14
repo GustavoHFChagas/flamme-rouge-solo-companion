@@ -189,7 +189,7 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
           // Schema antigo ou inválido: recria estado limpo
         }
       }
-      const defaultStage = STAGE_PRESETS[0]!;
+      const defaultStage = STAGE_PRESETS.find((s) => !s.isTimeTrial) ?? STAGE_PRESETS[0]!;
       const initial = buildRaceFromBlueprint(defaultStage, 'OSK_SOLO', false, true);
       return persistRace(initial);
     },
