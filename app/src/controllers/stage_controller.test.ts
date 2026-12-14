@@ -7,6 +7,7 @@ function createMemoryStorage(): StoragePort {
   const campaigns = new Map<string, unknown>();
   const races = new Map<string, unknown>();
   const championships = new Map<string, unknown>();
+  let activeChampId: string | null = null;
   return {
     async saveCampaign(c) {
       campaigns.set(c.id, c);
@@ -26,8 +27,17 @@ function createMemoryStorage(): StoragePort {
     async loadChampionship(id) {
       return championships.get(id);
     },
+    async listChampionships() {
+      return Array.from(championships.values());
+    },
     async deleteChampionship(id) {
       championships.delete(id);
+    },
+    async saveActiveChampionshipId(id) {
+      activeChampId = id;
+    },
+    async loadActiveChampionshipId() {
+      return activeChampId;
     },
   };
 }
@@ -92,5 +102,41 @@ describe('stage_controller (Restart + Export/Import JSON)', () => {
       expect(imported.championship.tourCatalogId).toBe('tdf-2025');
       expect(imported.championship.standings).toHaveLength(9);
     }
+  });
+
+  it('mantém múltiplos campeonatos salvos em paralelo e alterna entre eles sem perda de dados', async () => {
+    const controller = createStageController(createMemoryStorage(), createSeededRng(11));
+    const tdf = await controller.startChampionship({
+      tourCatalogId: 'tdf-2026',
+      config: {
+        mode: 'OSK_SOLO',
+        useMuscleBots: false,
+        useSpecialists: true,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 0,
+      },
+    });
+    const giro = await controller.startChampionship({
+      tourCatalogId: 'giro-2026',
+      config: {
+        mode: 'OFFICIAL_GRAND_TOUR',
+        useMuscleBots: true,
+        useSpecialists: false,
+        muscleTeamCount: 1,
+        initialPlayerExhaustion: 3,
+      },
+    });
+
+    const saved = await controller.listSavedChampionships();
+    expect(saved).toHaveLength(2);
+
+    const switched = await controller.switchChampionship(tdf.id);
+    expect(switched?.tourCatalogId).toBe('tdf-2026');
+
+    const active = await controller.loadActiveChampionship();
+    expect(active?.id).toBe(tdf.id);
+
+    await controller.deleteChampionship(giro.id);
+    expect(await controller.listSavedChampionships()).toHaveLength(1);
   });
 });

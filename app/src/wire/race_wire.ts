@@ -231,6 +231,7 @@ export const stageRaceWireSchema = z.object({
   lastTurnEvents: z.array(turnEventWireSchema),
   lastSlipstreamEvents: z.array(turnEventWireSchema),
   checkpointAwards: z.array(checkpointAwardWireSchema),
+  refreshesApplied: z.number().int().min(0).optional(),
   history: z.array(stageRaceSnapshotWireSchema),
 });
 

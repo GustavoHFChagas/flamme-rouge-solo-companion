@@ -129,5 +129,6 @@ export interface StageRaceState {
   readonly lastTurnEvents: readonly TurnEvent[];
   readonly lastSlipstreamEvents: readonly TurnEvent[];
   readonly checkpointAwards: readonly CheckpointAward[];
+  readonly refreshesApplied?: number;
   readonly history: readonly StageRaceSnapshot[];
 }

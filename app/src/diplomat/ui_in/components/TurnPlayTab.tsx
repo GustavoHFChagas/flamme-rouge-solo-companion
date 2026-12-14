@@ -5,13 +5,17 @@ import {
   CheckCircle2,
   Flame,
   Play,
+  RefreshCw,
   SkipForward,
+  Sparkles,
   Zap,
 } from 'lucide-react';
 import {
+  GRAND_TOUR_TRAIT_DETAILS,
   isLightRiderColor,
   METEO_TOKEN_LABELS,
   PROFILE_LABELS,
+  SPECIALIST_DETAILS,
   TERRAIN_LABELS,
 } from '../../../adapters/race_adapter';
 import type { StageController } from '../../../controllers/stage_controller';
@@ -47,9 +51,10 @@ interface CardChoiceOption {
 
 function getQuickCardOptions(rider: RiderState): readonly CardChoiceOption[] {
   const exh: CardChoiceOption = { key: 'exh', label: '2', value: 2, isExhaustion: true };
+  let base: CardChoiceOption[];
   switch (rider.profile) {
     case 'SPRINTEUR':
-      return [
+      base = [
         exh,
         { key: '2', label: '2', value: 2 },
         { key: '3', label: '3', value: 3 },
@@ -59,8 +64,9 @@ function getQuickCardOptions(rider: RiderState): readonly CardChoiceOption[] {
         { key: '10', label: '10', value: 10 },
         { key: '11', label: '11', value: 11 },
       ];
+      break;
     case 'GRIMPEUR':
-      return [
+      base = [
         exh,
         { key: '2', label: '2', value: 2 },
         { key: '3', label: '3', value: 3 },
@@ -70,8 +76,9 @@ function getQuickCardOptions(rider: RiderState): readonly CardChoiceOption[] {
         { key: '6p', label: '6+', value: 6, isRedAscent: true, ascentBonus: 1 },
         { key: '7p', label: '7+', value: 7, isRedAscent: true, ascentBonus: 1 },
       ];
+      break;
     case 'ROULEUR':
-      return [
+      base = [
         exh,
         { key: '3', label: '3', value: 3 },
         { key: '4', label: '4', value: 4 },
@@ -80,8 +87,9 @@ function getQuickCardOptions(rider: RiderState): readonly CardChoiceOption[] {
         { key: '7', label: '7', value: 7 },
         { key: '8', label: '8', value: 8 },
       ];
+      break;
     default:
-      return [
+      base = [
         exh,
         { key: '2', label: '2', value: 2 },
         { key: '3', label: '3', value: 3 },
@@ -92,7 +100,34 @@ function getQuickCardOptions(rider: RiderState): readonly CardChoiceOption[] {
         { key: '8', label: '8', value: 8 },
         { key: '9', label: '9', value: 9 },
       ];
+      break;
   }
+
+  const addIfMissing = (opt: CardChoiceOption) => {
+    if (!base.some((c) => c.key === opt.key)) {
+      base.push(opt);
+    }
+  };
+
+  // Adiciona cartas especiais conforme o Especialista escolhido para o jogador
+  if (rider.specialist === 'SPRINTEUR_DESCENDEUR') {
+    addIfMissing({ key: '3d7', label: '3[7▼]', value: 3, isStrongDescent: true });
+  } else if (rider.specialist === 'ROULEUR_GRIMPEUR') {
+    addIfMissing({ key: '6p', label: '6+', value: 6, isRedAscent: true, ascentBonus: 1 });
+    addIfMissing({ key: '7p', label: '7+', value: 7, isRedAscent: true, ascentBonus: 1 });
+  } else if (
+    rider.specialist === 'ROULEUR_BAROUDEUR' ||
+    rider.specialist === 'ROULEUR_PUNCHEUR' ||
+    rider.specialist === 'SPRINTEUR_MOUNTAINEER'
+  ) {
+    addIfMissing({ key: '6r', label: '6▲', value: 6, isRedAscent: true });
+    addIfMissing({ key: '7r', label: '7▲', value: 7, isRedAscent: true });
+    addIfMissing({ key: '8', label: '8', value: 8 });
+  } else if (rider.specialist === 'SPRINTEUR_POLYVALENT' || rider.specialist === 'SPRINTEUR_FLAHUTE') {
+    addIfMissing({ key: '6', label: '6', value: 6 });
+  }
+
+  return base;
 }
 
 function mapTerrainToBadge(
@@ -177,6 +212,14 @@ export function TurnPlayTab({
     const next = await controller.skipBreakaway(race);
     onRaceUpdated(next);
   };
+
+  const handleLongRaceRefresh = async () => {
+    const next = await controller.triggerLongRaceRefresh(race);
+    onRaceUpdated(next);
+  };
+
+  const hasRefreshCheckpoint = race.track.checkpoints.some((c) => c.kind === 'REFRESH');
+  const refreshCount = race.refreshesApplied ?? 0;
 
   return (
     <div className="space-y-4">
@@ -358,12 +401,25 @@ export function TurnPlayTab({
             <h2 className="text-sm font-bold">
               Turno {race.turn + 1} · Passo 1 de 2 — Suas Cartas Físicas (Player Board)
             </h2>
-            {race.weather === 'HEATWAVE' && race.mode === 'OSK_SOLO' && (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#261812] px-2 py-0.5 text-[10px] font-black uppercase">
-                <Flame className="h-3 w-3" />
-                Heatwave: Exhaustion no TOPO!
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hasRefreshCheckpoint && (
+                <button
+                  type="button"
+                  onClick={() => void handleLongRaceRefresh()}
+                  title="Long Race Refresh: recompõe decks dos bots até energia 24–25 e ressorteia Météo 2d6"
+                  className="inline-flex items-center gap-1 rounded bg-sky-300 hover:bg-sky-200 text-[#082f49] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide transition"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Refresh Long Race {refreshCount > 0 ? `(${refreshCount}×)` : ''}
+                </button>
+              )}
+              {race.weather === 'HEATWAVE' && race.mode === 'OSK_SOLO' && (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-300 text-[#261812] px-2 py-0.5 text-[10px] font-black uppercase">
+                  <Flame className="h-3 w-3" />
+                  Heatwave: Exhaustion no TOPO!
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="p-3.5 sm:p-4 space-y-3.5">
@@ -380,6 +436,13 @@ export function TurnPlayTab({
                 const options = getQuickCardOptions(rider);
                 const picked = selectedByRider[rider.id];
                 const lightText = !isLightRiderColor(rider.colorHex);
+                const specDetail = rider.specialist
+                  ? SPECIALIST_DETAILS.find((s) => s.id === rider.specialist)
+                  : undefined;
+                const traitId = championship?.config.playerTraits?.[rider.id];
+                const traitDetail = traitId
+                  ? GRAND_TOUR_TRAIT_DETAILS.find((t) => t.id === traitId)
+                  : undefined;
 
                 return (
                   <div
@@ -449,6 +512,36 @@ export function TurnPlayTab({
                         )}
                       </div>
                     </div>
+
+                    {/* Badges de Especialista / Trait Oficial no Player Board */}
+                    {(specDetail || traitDetail) && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {specDetail && (
+                          <span
+                            title={specDetail.powerHint}
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-600/50 bg-amber-950/25 px-2 py-0.5 font-semibold"
+                          >
+                            <Sparkles className="h-3 w-3 text-amber-500 shrink-0" />
+                            <strong>{specDetail.name}</strong>
+                            <span className="fr-text-muted">({specDetail.swapSummary})</span>
+                            <span className="hidden sm:inline fr-text-secondary">
+                              — {specDetail.powerHint}
+                            </span>
+                          </span>
+                        )}
+                        {traitDetail && (
+                          <span
+                            title={traitDetail.summary}
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-600/50 bg-sky-950/25 px-2 py-0.5 font-semibold"
+                          >
+                            <strong>Trait: {traitDetail.name}</strong>
+                            <span className="hidden sm:inline fr-text-secondary">
+                              — {traitDetail.summary}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Mão de Cartas Físicas Clicáveis */}
                     <div className="flex flex-wrap gap-2 pt-0.5">
