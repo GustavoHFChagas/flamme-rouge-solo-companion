@@ -20,6 +20,11 @@ import {
   selectChampionshipStage,
 } from '../logic/championship_engine';
 import {
+  generateBalancedCompetitiveDraft,
+  pickRandomStageByTerrain,
+  rollCompetitiveStageMeteo,
+} from '../logic/competitive_draft';
+import {
   moveRiderManually,
   resolveMovementPhase,
   resolveSlipstreamAndEndPhase,
@@ -34,12 +39,20 @@ import {
   updateRiderColor,
 } from '../logic/stage_setup';
 import { findStageInCatalogs, findTourCatalog, TOUR_CATALOGS } from '../logic/tour_catalogs';
-import { buildCustomStageBlueprint } from '../logic/track_compiler';
+import { buildCustomStageBlueprint, compileTrack } from '../logic/track_compiler';
 import {
   dealMeteoTokens,
   resolveInitialOskWeather,
   resolveNextOskWeather,
 } from '../logic/weather_and_stage';
+import type {
+  CompetitiveBalanceMode,
+  CompetitiveDraftResult,
+  CompetitivePlayerSeed,
+  CompetitivePoolKind,
+  CompetitiveStageMeteo,
+  CompetitiveTerrainFocus,
+} from '../models/competitive';
 import type { SpecialistId } from '../models/deck';
 import type { PlayerCardInput, StageRaceState } from '../models/race';
 import type {
@@ -50,7 +63,7 @@ import type {
   TourChampionship,
   WeatherCondition,
 } from '../models/tour';
-import type { StageBlueprint } from '../models/track';
+import type { CompiledTrack, StageBlueprint } from '../models/track';
 
 const ACTIVE_RACE_ID = 'active-stage-race';
 const ACTIVE_CHAMPIONSHIP_ID = 'active-championship';
@@ -105,6 +118,17 @@ export interface StageController {
   ): Promise<TourChampionship>;
   exitChampionship(): Promise<void>;
   triggerLongRaceRefresh(race: StageRaceState): Promise<StageRaceState>;
+  generateCompetitiveDraft(params: {
+    readonly players: readonly CompetitivePlayerSeed[];
+    readonly ridersPerTeam: 2 | 3;
+    readonly poolKind: CompetitivePoolKind;
+    readonly balanceMode: CompetitiveBalanceMode;
+    readonly terrainFocus: CompetitiveTerrainFocus;
+    readonly allowDuplicates?: boolean;
+  }): CompetitiveDraftResult;
+  pickCompetitiveStage(terrainFocus: CompetitiveTerrainFocus): StageBlueprint;
+  compileStagePreview(stageId: string): CompiledTrack | null;
+  rollCompetitiveMeteo(stageId: string, useOsk2d6: boolean): CompetitiveStageMeteo | null;
   startPresetStage(params: StartStageParams): Promise<StageRaceState>;
   startCustomStage(params: StartCustomStageParams): Promise<StageRaceState>;
   restartCurrentStage(race: StageRaceState): Promise<StageRaceState>;
@@ -323,6 +347,28 @@ export function createStageController(storage: StoragePort, rng: RngPort): Stage
     async triggerLongRaceRefresh(race: StageRaceState): Promise<StageRaceState> {
       const refreshed = applyLongRaceRefresh(race, rng.nextInt, rng.roll2d6);
       return persistRace(refreshed);
+    },
+
+    generateCompetitiveDraft(params): CompetitiveDraftResult {
+      return generateBalancedCompetitiveDraft({
+        ...params,
+        nextInt: rng.nextInt,
+      });
+    },
+
+    pickCompetitiveStage(terrainFocus: CompetitiveTerrainFocus): StageBlueprint {
+      return pickRandomStageByTerrain(STAGE_PRESETS, terrainFocus, rng.nextInt);
+    },
+
+    compileStagePreview(stageId: string): CompiledTrack | null {
+      const bp = findStageInCatalogs(stageId);
+      return bp ? compileTrack(bp) : null;
+    },
+
+    rollCompetitiveMeteo(stageId: string, useOsk2d6: boolean): CompetitiveStageMeteo | null {
+      const bp = findStageInCatalogs(stageId);
+      if (!bp) return null;
+      return rollCompetitiveStageMeteo(bp, useOsk2d6, rng.nextInt, rng.roll2d6);
     },
 
     async startPresetStage(params: StartStageParams): Promise<StageRaceState> {
