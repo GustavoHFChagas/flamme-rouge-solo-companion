@@ -12,6 +12,7 @@ import {
   Trophy,
   Undo2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { MODE_LABELS, WEATHER_LABELS } from '../../adapters/race_adapter';
 import type { StageController } from '../../controllers/stage_controller';
@@ -20,6 +21,7 @@ import type { TourChampionship } from '../../models/tour';
 import { BotsAndStandingsTab } from './components/BotsAndStandingsTab';
 import { ChampionshipTab } from './components/ChampionshipTab';
 import { CheatSheetTab } from './components/CheatSheetTab';
+import { CompetitiveHelperTab } from './components/CompetitiveHelperTab';
 import { WeatherBadgeIcon } from './components/CyclingIcons';
 import { StageSetupTab } from './components/StageSetupTab';
 import { TrackStripSvg } from './components/TrackStripSvg';
@@ -34,7 +36,7 @@ interface AppProps {
   readonly controller: StageController;
 }
 
-type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'STANDINGS' | 'SETUP' | 'CHEATSHEET';
+type ActiveTab = 'RACE' | 'CHAMPIONSHIP' | 'COMPETITIVE' | 'STANDINGS' | 'SETUP' | 'CHEATSHEET';
 type UiTheme = 'journal' | 'nocturne';
 
 const THEME_STORAGE_KEY = 'flamme-rouge-ui-theme';
@@ -428,6 +430,17 @@ export function App({ controller }: AppProps) {
 
           <button
             type="button"
+            onClick={() => setTab('COMPETITIVE')}
+            className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
+              tab === 'COMPETITIVE' ? 'fr-btn-gold' : 'fr-btn-secondary'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            Competitivo
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTab('STANDINGS')}
             className={`fr-font-display inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold uppercase tracking-wide shrink-0 transition ${
               tab === 'STANDINGS' ? 'fr-btn-primary' : 'fr-btn-secondary'
@@ -478,7 +491,9 @@ export function App({ controller }: AppProps) {
           <p className="text-sm fr-text-muted">Carregando corrida...</p>
         ) : (
           <>
-            {tab !== 'CHAMPIONSHIP' && tab !== 'CHEATSHEET' && <TrackStripSvg race={race} />}
+            {tab !== 'CHAMPIONSHIP' && tab !== 'CHEATSHEET' && tab !== 'COMPETITIVE' && (
+              <TrackStripSvg race={race} />
+            )}
 
             {tab === 'RACE' && (
               <TurnPlayTab
@@ -503,6 +518,8 @@ export function App({ controller }: AppProps) {
                 onGoToRaceTab={() => setTab('RACE')}
               />
             )}
+
+            {tab === 'COMPETITIVE' && <CompetitiveHelperTab controller={controller} />}
 
             {tab === 'STANDINGS' && (
               <BotsAndStandingsTab
